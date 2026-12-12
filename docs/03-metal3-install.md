@@ -160,6 +160,14 @@ curl -k https://<IRONIC_IP>:6385/v1/     # expect a JSON version document
 
 **`clusterctl init` "hangs" for 10+ minutes.** It's usually pulling Ironic and provider images over a slow link, or waiting on cert-manager's webhook, which needs its CA secret rotated. Re-running is idempotent and safe.
 
+**`unrecognized format "int64"` / `"int32"` spam during `clusterctl init`.** Cosmetic. `clusterctl` is walking OpenAPI schemas in the provider bundle and doesn't recognise those format strings; it still installs every object. Observed on the Metal3 provider install for CAPM3 v1.14.3. Confirm success by checking the namespace, not the log noise:
+
+```bash
+kubectl -n capm3-system get pods            # 1/1 Running
+kubectl api-resources | grep baremetalhost  # CRD present
+```
+
+
 **CAPM3 crash-looping on `no matches for kind "BareMetalHost"`.** BMO isn't installed (step 2). This is the single most common Metal3 setup failure and it produces no useful error message in `kubectl get pods`.
 
 Next: `04-register-hosts.md`.
