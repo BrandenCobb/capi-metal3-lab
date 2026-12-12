@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this lab. Versions are lab snapshots, not a release schedule.
+
+Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Planned
+- Ironic via Ironic Standalone Operator, walked through end to end
+- Path A (sushy-tools + libvirt) from clean host to provisioned node, scripted
+- Real-BMC provisioning report with hardware/firmware notes
+- In-place OS upgrade path (currently replacement-only)
+
+## [0.1.0] — 2026-12-11
+
+First working snapshot. Everything below was executed on a kind management cluster during authoring, except where marked.
+
+### Added
+- Architecture and `BareMetalHost` state-machine walkthrough (`docs/00`)
+- Prerequisite checklist covering BMC capabilities, RAID/root-device hints, PXE vs virtual media, DNS, NTP, TLS, images, capacity (`docs/01`)
+- Management-cluster bootstrap on kind with port mappings for host reachability (`docs/02`, `scripts/10`)
+- Install sequence: cert-manager → BMO → CAPI core/kubeadm → CAPM3 (`docs/03`, `scripts/20`)
+- Host registration from a one-line-per-host inventory to applied `BareMetalHost` objects (`docs/04`, `scripts/30`)
+- Workload-cluster generation and provisioning walkthrough, including the not-obvious template variables (`docs/05`, `scripts/40`)
+- Compatibility matrix, provider upgrades, Kubernetes skew rules, drain behaviour, rollback (`docs/06`)
+- Ten failure signatures with root cause and fix, ordered by frequency (`docs/07`)
+- Production-readiness gates across management plane, host lifecycle, provisioning path, delivery, certificates, observability (`docs/08`)
+- ClusterClass + managed topology, with the v1beta2 API-shape corrections (`docs/09`, `cluster/fleet/`)
+- CI: yamllint, shellcheck, kubeconform, ClusterClass render check, committed-credential scan
+
+### Verified during authoring
+- cert-manager, BMO (with `BareMetalHost` CRD), CAPI core, kubeadm and CAPM3 all reach `Running`
+- `cluster/fleet/clusterclass.yaml` applies to a live cluster; `example-cluster.yaml` passes server-side dry run against it
+- `clusterctl generate cluster` renders the Metal3 template at the pinned versions
+
+### Found and documented
+- `clusterctl init --infrastructure metal3` installs CAPM3 only — no `BareMetalHost` CRD, and CAPM3 crash-loops until BMO is applied separately
+- The generated `Metal3MachineTemplate` has no `hostSelector`, so machines bind to any available host
+- ClusterClass v1beta2 changes four shapes at once (`templateRef.apiVersion`, `matchResources`, `classRef.name`, `diskFormat`)
+- CAPI 1.15.0 pairs only with CAPM3 1.15.0-rc; the GA pair is CAPI 1.14.5 + CAPM3 1.14.3
+- `unrecognized format "int64"` noise during `clusterctl init` is cosmetic
+
+### Known gaps
+- No end-to-end provisioning against a real BMC
+- No Ironic deployment vendored (deliberate — see `docs/03`)
+- Upgrade runbook written from upstream documentation, not executed

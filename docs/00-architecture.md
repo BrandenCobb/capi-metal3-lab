@@ -1,5 +1,29 @@
 # 00 — Architecture
 
+```mermaid
+flowchart TB
+    subgraph MGMT["Management cluster (kind / k3s / kubeadm)"]
+        CAPI["CAPI core<br/>Cluster · Machine · MachineDeployment · KCP"]
+        CAPM3["CAPM3<br/>Metal3Cluster · Metal3Machine<br/>Metal3MachineTemplate · Metal3DataTemplate"]
+        BMO["Bare Metal Operator<br/>BareMetalHost state machine"]
+        IRONIC["Ironic<br/>api · conductor · image cache"]
+        IMG[("Image server<br/>raw / qcow2 + checksums")]
+    end
+
+    BMC["BMC<br/>Redfish / IPMI"]
+    HOST["Bare-metal host<br/>inspect → clean → write image → boot"]
+
+    CAPI -- "Machine / bootstrap data" --> CAPM3
+    CAPM3 -- "Metal3Machine → host assignment" --> BMO
+    BMO -- "power · boot device · media" --> BMC
+    BMC -- "PXE / virtual media" --> HOST
+    BMO -- "node create / deploy" --> IRONIC
+    IRONIC -- "IPA ramdisk, image write" --> HOST
+    IMG -- "HTTP image + checksum" --> IRONIC
+```
+
+If the diagram doesn't render, you're reading a raw checkout rather than GitHub — the ASCII map below says the same thing.
+
 ## The three actors
 
 ```

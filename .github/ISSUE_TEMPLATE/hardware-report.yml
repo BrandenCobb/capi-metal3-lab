@@ -1,0 +1,66 @@
+name: Hardware / environment report
+description: Tell us what happened when you ran this on real hardware (or an emulated environment)
+title: "[hardware] <vendor/model> — <what broke or worked>"
+labels: ["hardware-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the most useful thing you can contribute to this repo — the guide can't generate real-hardware
+        results on its own. Please redact IPs, MACs, hostnames and credentials (`10.x`, `192.168.x`,
+        `aa:bb:cc:*` placeholders are fine).
+  - type: dropdown
+    id: path
+    attributes:
+      label: Which path did you run?
+      options:
+        - "Path A — emulated hardware (sushy-tools / libvirt)"
+        - "Path B — real hardware"
+        - "Management cluster only"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and BMC firmware
+      description: Server model, CPU/RAM/disk, BMC type and firmware version
+      placeholder: "3x Dell R6515, iDRAC9 7.10.30.00, 2x960GB SSD RAID1"
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `clusterctl version` plus the pinned CAPI/CAPM3/BMO/Ironic versions you used
+      render: shell
+      placeholder: |
+        clusterctl v1.15.0
+        CAPI v1.14.5, CAPM3 v1.14.3, BMO v0.14.3, Ironic 37.0, K8s v1.34.1
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected vs. what you got. Include the BareMetalHost state and status.errorMessage if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: "`./scripts/50-verify.sh` output"
+      description: Redact as needed — it's the fastest way to see the whole lab state at once
+      render: shell
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: "`ironic-conductor` logs around the failure, and `ironic node-console` if provisioning stalled"
+      render: shell
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmations
+      options:
+        - label: I checked docs/07-troubleshooting.md and this isn't already catalogued
+          required: true
+        - label: I've redacted IPs, MACs, hostnames and credentials
+          required: true
