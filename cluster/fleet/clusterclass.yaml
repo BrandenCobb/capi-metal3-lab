@@ -1,0 +1,223 @@
+# A minimal but real ClusterClass for Metal3.
+# Every cluster referencing this class becomes ~15 lines.
+#
+# Validated against CAPI v1.15.0 (ClusterClass v1beta2) and CAPM3 v1.14.3 (v1beta2)
+# by server-side dry run — see README "Verification status".
+#
+# Render + validate + apply with: ./scripts/45-apply-clusterclass.sh
+# (this file contains ${VARS} from env/variables.env and is NOT directly appliable)
+
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Metal3ClusterTemplate
+metadata:
+  name: metal3-lab-cluster-template
+  namespace: metal3
+spec:
+  template:
+    spec:
+      cloudProviderEnabled: false
+      controlPlaneEndpoint:
+        host: ${CLUSTER_APIENDPOINT_HOST}
+        port: ${CLUSTER_APIENDPOINT_PORT}
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Metal3DataTemplate
+metadata:
+  name: metal3-lab-cp-data-template
+  namespace: metal3
+spec:
+  metaData:
+    strings:
+      - key: role
+        value: control-plane
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Metal3MachineTemplate
+metadata:
+  name: metal3-lab-cp-machinetemplate
+  namespace: metal3
+spec:
+  nodeReuse: false
+  template:
+    spec:
+      automatedCleaningMode: metadata
+      dataTemplate:
+        name: metal3-lab-cp-data-template
+      image:
+        url: ${IMAGE_URL}
+        checksum: ${IMAGE_CHECKSUM}
+        checksumType: ${IMAGE_CHECKSUM_TYPE}
+      hostSelector:
+        matchLabels:
+          role: control-plane
+---
+apiVersion: controlplane.cluster.x-k8s.io/v1beta2
+kind: KubeadmControlPlaneTemplate
+metadata:
+  name: metal3-lab-cp-template
+  namespace: metal3
+spec:
+  template:
+    spec:
+      kubeadmConfigSpec:
+        clusterConfiguration:
+          apiServer:
+            certSANs:
+              - ${CLUSTER_APIENDPOINT_HOST}
+        initConfiguration:
+          nodeRegistration:
+            name: '{{ ds.meta_data.name }}'
+            kubeletExtraArgs:
+              - name: node-labels
+                value: 'metal3.io/uuid={{ ds.meta_data.uuid }}'
+        joinConfiguration:
+          controlPlane: {}
+          nodeRegistration:
+            name: '{{ ds.meta_data.name }}'
+            kubeletExtraArgs:
+              - name: node-labels
+                value: 'metal3.io/uuid={{ ds.meta_data.uuid }}'
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Metal3DataTemplate
+metadata:
+  name: metal3-lab-worker-data-template
+  namespace: metal3
+spec:
+  metaData:
+    strings:
+      - key: role
+        value: worker
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Metal3MachineTemplate
+metadata:
+  name: metal3-lab-worker-machinetemplate
+  namespace: metal3
+spec:
+  nodeReuse: false
+  template:
+    spec:
+      automatedCleaningMode: metadata
+      dataTemplate:
+        name: metal3-lab-worker-data-template
+      image:
+        url: ${IMAGE_URL}
+        checksum: ${IMAGE_CHECKSUM}
+        checksumType: ${IMAGE_CHECKSUM_TYPE}
+      hostSelector:
+        matchLabels:
+          role: worker
+---
+apiVersion: bootstrap.cluster.x-k8s.io/v1beta2
+kind: KubeadmConfigTemplate
+metadata:
+  name: metal3-lab-worker-bootstrap-template
+  namespace: metal3
+spec:
+  template:
+    spec:
+      joinConfiguration:
+        nodeRegistration:
+          name: '{{ ds.meta_data.name }}'
+          kubeletExtraArgs:
+            - name: node-labels
+              value: 'metal3.io/uuid={{ ds.meta_data.uuid }}'
+---
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: ClusterClass
+metadata:
+  name: metal3-lab-v1
+  namespace: metal3
+spec:
+  infrastructure:
+    templateRef:
+      apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+      kind: Metal3ClusterTemplate
+      name: metal3-lab-cluster-template
+  controlPlane:
+    templateRef:
+      apiVersion: controlplane.cluster.x-k8s.io/v1beta2
+      kind: KubeadmControlPlaneTemplate
+      name: metal3-lab-cp-template
+    machineInfrastructure:
+      templateRef:
+        apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+        kind: Metal3MachineTemplate
+        name: metal3-lab-cp-machinetemplate
+  workers:
+    machineDeployments:
+      - class: default-worker
+        bootstrap:
+          templateRef:
+            apiVersion: bootstrap.cluster.x-k8s.io/v1beta2
+            kind: KubeadmConfigTemplate
+            name: metal3-lab-worker-bootstrap-template
+        infrastructure:
+          templateRef:
+            apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+            kind: Metal3MachineTemplate
+            name: metal3-lab-worker-machinetemplate
+  variables:
+    - name: imageURL
+      required: true
+      schema:
+        openAPIV3Schema:
+          type: string
+    - name: imageChecksum
+      required: true
+      schema:
+        openAPIV3Schema:
+          type: string
+  patches:
+    - name: image-url
+      description: Patch the node image URL into both machine templates.
+      definitions:
+        - selector:
+            apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+            kind: Metal3MachineTemplate
+            matchResources:
+              controlPlane: true
+          jsonPatches:
+            - op: add
+              path: /spec/template/spec/image/url
+              valueFrom:
+                variable: imageURL
+        - selector:
+            apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+            kind: Metal3MachineTemplate
+            matchResources:
+              machineDeploymentClass:
+                names:
+                  - default-worker
+          jsonPatches:
+            - op: add
+              path: /spec/template/spec/image/url
+              valueFrom:
+                variable: imageURL
+    - name: image-checksum
+      description: Patch the node image checksum into both machine templates.
+      definitions:
+        - selector:
+            apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+            kind: Metal3MachineTemplate
+            matchResources:
+              controlPlane: true
+          jsonPatches:
+            - op: add
+              path: /spec/template/spec/image/checksum
+              valueFrom:
+                variable: imageChecksum
+        - selector:
+            apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+            kind: Metal3MachineTemplate
+            matchResources:
+              machineDeploymentClass:
+                names:
+                  - default-worker
+          jsonPatches:
+            - op: add
+              path: /spec/template/spec/image/checksum
+              valueFrom:
+                variable: imageChecksum

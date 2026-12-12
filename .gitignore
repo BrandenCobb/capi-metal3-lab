@@ -1,0 +1,16 @@
+# rendered artefacts — contain rendered secrets and kubeconfigs
+rendered/
+*.kubeconfig
+
+# local env with real values
+env/variables.env
+cluster/hosts.env
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# logs
+*.log

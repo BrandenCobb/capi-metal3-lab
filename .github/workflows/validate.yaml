@@ -1,0 +1,57 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tooling
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq yamllint shellcheck
+          curl -sSLo kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz
+          tar xf kubeconform.tar.gz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+
+      - name: yamllint
+        run: yamllint -c .yamllint.yml .
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+      - name: kubeconform
+        run: |
+          find cluster -name '*.yaml' -print0 \
+            | xargs -0 kubeconform -strict -ignore-missing-schemas -summary \
+                -schema-location default \
+                -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
+      - name: ClusterClass renders (envsubst, no unresolved vars)
+        run: |
+          export CLUSTER_APIENDPOINT_HOST=api.example.com CLUSTER_APIENDPOINT_PORT=6443
+          export IMAGE_URL=http://example.com/img.qcow2 IMAGE_CHECKSUM=sha256:abc
+          export IMAGE_CHECKSUM_TYPE=sha256 IMAGE_FORMAT=qcow2
+          envsubst < cluster/fleet/clusterclass.yaml > /tmp/cc.yaml
+          if grep -q '\${' /tmp/cc.yaml; then
+            echo "unresolved variables in rendered ClusterClass"; exit 1
+          fi
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail if real credentials were committed
+        run: |
+          # The example files must never carry real BMC passwords.
+          if grep -rn --include='*.env' --include='*.yaml' \
+               -E '(password|secret|token):[[:space:]]*[^<"$ ]{8,}' cluster env \
+               | grep -v 'changeme' | grep -v 'REPLACE_ME'; then
+            echo "possible committed credential — see matches above"; exit 1
+          fi
+          echo "no obvious committed credentials"
