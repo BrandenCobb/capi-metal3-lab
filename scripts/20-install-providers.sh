@@ -14,7 +14,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "${REPO_ROOT}/env/variables.env" ] && source "${REPO_ROOT}/env/variables.env"
 
 CAPM3_VERSION="${CAPM3_VERSION:-v1.14.3}"
-CAPI_VERSION="${CAPI_VERSION:-v1.15.0}"
+CAPI_VERSION="${CAPI_VERSION:-v1.14.5}"
 CERT_MANAGER_VERSION="${CERT_MANAGER_VERSION:-v1.20.0}"
 BMO_VERSION="${BMO_VERSION:-v0.14.3}"
 

@@ -58,12 +58,17 @@ Anything in `docs/` that depends on the above is flagged where it matters.
 
 ## Versions this was written against
 
-| Component | Version |
-|---|---|
-| Cluster API | v1.15.0 |
-| cluster-api-provider-metal3 (CAPM3) | v1.14.3 |
-| baremetal-operator (BMO) | v0.14.3 |
-| Kubernetes (workload) | v1.34.x |
+| Component | Version | Note |
+|---|---|---|
+| Cluster API | v1.14.5 | Pinned to the CAPM3-paired line |
+| cluster-api-provider-metal3 (CAPM3) | v1.14.3 | Built against CAPI 1.14.4; 1.14.5 is in-window |
+| baremetal-operator (BMO) | v0.14.3 | Ships the BareMetalHost CRD |
+| Ironic Standalone Operator (IrSO) | v0.12.0 | Supported way to deploy Ironic |
+| Kubernetes (workload) | v1.34.x | CAPM3 1.14 tested through 1.37 |
+
+CAPI v1.15.0 exists but pairs with **CAPM3 v1.15.0-rc.0**, which is not GA. Running CAPI 1.15.0
+alongside CAPM3 1.14.3 will reconcile — and is outside the supported matrix, with no documented
+upgrade path. Pin the pair.
 
 Check `docs/06-upgrades.md` before pinning anything newer — CAPI's provider/contract versioning is the thing that breaks silently.
 

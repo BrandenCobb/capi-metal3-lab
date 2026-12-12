@@ -35,9 +35,42 @@ Metal³ runs Ironic as containers, in-cluster or out-of-cluster. You need at min
 - a database (MariaDB or SQLite depending on the deployment)
 - an HTTP server for the boot images
 
-Upstream reference: <https://book.metal3.io/ironic/introduction.html> and the ironic installation guide. For a lab, the fastest path is `metal3-io/metal3-dev-env`, which brings up Ironic + BMO + sushy-tools + libvirt VMs as emulated bare metal in one shot.
+Upstream reference: <https://book.metal3.io/ironic/introduction.html> and the ironic installation guide.
 
-**This repo does not vendor an Ironic deployment.** That's deliberate: Ironic deployment topology (in-cluster vs out, DB choice, TLS, which network it sits on) is the most environment-specific part of the stack, and a copy-pasted one is worse than none. Use `metal3-dev-env` for Path A, and the upstream Ironic installation guide for Path B.
+**The supported in-cluster path is the Ironic Standalone Operator (IrSO), not hand-rolled manifests.** IrSO takes an `Ironic` custom resource and renders the Deployment, Service, image cache, and — optionally — dnsmasq/keepalived and MariaDB wiring:
+
+```bash
+export IRS_VERSION="${IRS_VERSION:-v0.12.0}"
+kubectl apply -f "https://github.com/metal3-io/ironic-standalone-operator/releases/download/${IRS_VERSION}/ironic-standalone-operator.yaml"
+
+cat <<'EOF' | kubectl apply -f -
+apiVersion: ironic.metal3.io/v1alpha1
+kind: Ironic
+metadata:
+  name: ironic
+  namespace: baremetal-operator-system
+spec:
+  replicas: 1
+  version: "37.0"
+  database:
+    # replace with credentialsName: <secret> + a MariaDB deployment for anything
+    # other than a throwaway lab — SQLite is ephemeral (see below)
+    credentialsName: ""
+EOF
+```
+
+Three IrSO facts that matter operationally:
+
+| Fact | Consequence |
+|---|---|
+| Default Ironic DB is **SQLite and ephemeral** | An Ironic pod restart loses every node record. BMO re-adopts provisioned hosts, but in-flight inspection/cleaning/provisioning restarts from scratch. Use MariaDB for anything persistent. |
+| Ironic runs **hostNetwork** | IrSO schedules one pod, node-pinned to a control plane by default. It can't be live-migrated, and a restart interrupts provisioning. Plan a maintenance window, not a rolling update. |
+| IrSO **does not issue certificates** | The Ironic TLS cert needs SANs for `<ironic>.<ns>.svc` *and* the provisioning IP, or BMO can't connect. |
+
+For a lab, the fastest path to a fully working stack is `metal3-io/metal3-dev-env`, which brings up Ironic + BMO + sushy-tools + libvirt VMs as emulated bare metal in one shot.
+
+**This repo does not vendor an Ironic or IrSO deployment**, deliberately: Ironic's topology (in-cluster vs out, DB choice, TLS, which network it sits on, HA vs not) is the most environment-specific part of the stack, and a copy-pasted one is worse than none. Use IrSO as above, `metal3-dev-env` for Path A, and the upstream guide for Path B.
+
 
 ## Step 2 — BMO
 

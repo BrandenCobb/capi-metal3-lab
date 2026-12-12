@@ -8,6 +8,24 @@ Three separate things get called "an upgrade", and conflating them is how cluste
 | **Control-plane Kubernetes version** | edit `KubeadmControlPlane.spec.version` | High — rolling rebuild of the API servers |
 | **Node OS / machine image** | edit `Metal3MachineTemplate.spec.template.spec.image` | High — rolls machines in place, workload disruption |
 
+## The compatibility matrix (pin the whole pair, not just core)
+
+CAPI providers are built against a specific CAPI minor. Mixing across minors *reconciles* — which is the trap — while putting you outside the supported matrix with no documented upgrade path.
+
+| CAPI | CAPM3 | BMO | Ironic | Status |
+|---|---|---|---|---|
+| v1.14.5 | v1.14.3 | v0.14.3 | 37.x (via IrSO 0.12) | **Recommended.** What this repo pins |
+| v1.13.x | v1.13.7 | v0.13.x | 35.x | Previous minor, still supported |
+| v1.15.0 | v1.15.0-rc.0 | v0.15.x-rc | 39.x | Release candidate — test only |
+| v1.14.x | v1.15.0-rc.0 | — | — | **Unsupported mix.** Reconciles anyway. Don't |
+
+Rules that follow from it:
+
+- **Two-minor support window** for CAPM3, **three branches** for Ironic (`ironic-image` 39.0 / 38.0 / 37.0 supported).
+- **CAPI supports management clusters at n-4 and workload clusters at n-5**; upgrade control planes one minor at a time, workers within n-3.
+- **`v1beta1` is on a removal path** — CAPI 1.16 is slated to stop serving it, with contract compatibility targeted for removal around April 2027. Any hand-written manifest or ClusterClass patch still emitting `v1beta1` fails hard at that point, not before.
+- **CAPM3 1.14 removed the legacy `providerID` format.** If your `KubeadmConfigTemplate` sets `--provider-id=metal3://{{ ds.meta_data.uuid }}`, new nodes stop matching Machines on the *next rollout*, not at upgrade time. Remove it first.
+
 ## Provider upgrades
 
 ### Check what you have and what's compatible
