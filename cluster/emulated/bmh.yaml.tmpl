@@ -1,0 +1,37 @@
+# Per-VM BareMetalHost template for Path A (emulated hosts).
+# Rendered by scripts/15-emulated-hosts.sh with envsubst; do not apply as-is.
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ${NAME}-bmc
+  namespace: ${NAMESPACE}
+type: Opaque
+stringData:
+  # sushy-tools does not authenticate; the CRD still requires these fields.
+  username: root
+  password: <not-used-by-sushy>
+---
+apiVersion: metal3.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: ${NAME}
+  namespace: ${NAMESPACE}
+  labels:
+    role: emulated
+    cluster: lab-01
+spec:
+  online: true
+  bootMode: UEFI
+  bootMACAddress: "${MAC}"
+  automatedCleaningMode: metadata
+  bmc:
+    # redfish-virtualmedia+http keeps BMO on plain HTTP; the plain
+    # redfish-virtualmedia:// scheme assumes TLS.
+    address: "${BMC_ADDRESS}"
+    credentialsName: ${NAME}-bmc
+  # The emulated disk is virtio-blk (/dev/vda). Ironic's default hint is
+  # /dev/sda, so an explicit hint is required for the deploy step to find it.
+  rootDeviceHints:
+    deviceName: /dev/vda
+  description: "QEMU/KVM VM fronted by sushy-tools (Path A)"

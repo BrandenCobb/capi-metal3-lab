@@ -1,0 +1,68 @@
+# GPU Operator values for a Metal3-provisioned GPU node pool.
+#
+# The decision this file encodes: the driver is NOT installed by the operator.
+# It is baked into the node image (docs/11). Driver installation is a
+# reboot-scale change; putting it in a DaemonSet means a `helm upgrade` can
+# restart every GPU node in the fleet during a training run. The operator here
+# does the parts that genuinely belong in-cluster: device plugin, DCGM exporter,
+# fabric manager, node feature discovery, and the validator.
+#
+# If you disagree, the alternative is coherent too — you just lose the image
+# digest as the auditable record of what driver a node is running, and every
+# node's driver becomes runtime state you have to prove after the fact.
+#
+# Requires the NVIDIA GPU Operator Helm chart. Values are shape-only: this repo
+# has no GPU hardware to run them against (flagged unverified in docs/11).
+driver:
+  enabled: false          # comes from the node image
+  rdma:
+    enabled: true
+  usePrecompiled: false
+
+toolkit:
+  enabled: true
+
+devicePlugin:
+  enabled: true
+  # MIG-backed pools get their resource names from the MIG manager, not here.
+  config:
+    name: device-plugin-config
+    create: true
+
+dcgmExporter:
+  enabled: true
+  serviceMonitor:
+    enabled: true        # Prometheus picks up Xid/ECC/thermal without a scrape config
+  env:
+    - name: DCGM_EXPORTER_COLLECTORS
+      value: /etc/dcgm-exporter/dcp-metrics-included.csv
+
+node-feature-discovery:
+  enableNodeFeatureApi: true   # NFD labels feed GPU-MIG and topology-aware scheduling
+  worker:
+    tolerations:
+      - key: gpu.example.com/uncertified
+        operator: Exists
+        effect: NoSchedule       # must run on the node before it is certified
+
+migManager:
+  enabled: true
+  config:
+    name: default-mig-parted-config
+  # MIG changes are a drain-level event: they reset GPU state and invalidate
+  # every running CUDA context. Never let migManager reconcile during a maintenance
+  # window you did not schedule.
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+
+operator:
+  tolerations:
+    - key: gpu.example.com/uncertified
+      operator: Exists
+      effect: NoSchedule
+
+# Fabric manager must match the driver exactly, or the NVSwitch fabric will not
+# come up. The operator derives its version from the driver it finds on the node,
+# which is why the driver version is part of the image tag.

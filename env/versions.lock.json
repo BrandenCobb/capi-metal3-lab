@@ -1,0 +1,67 @@
+{
+  "policy": "latest-proven",
+  "policy_note": "GA only; every Metal3 component shares the CAPI minor. Newer-but-unpaired releases are listed in held_back and are not installed.",
+  "resolved_at": "2026-12-13T19:37:37Z",
+  "compatibility": {
+    "capi_minor": "1.14",
+    "rule": "CAPM3 minor == CAPI minor; BMO and IPAM minor == CAPM3 minor"
+  },
+  "components": {
+    "cluster_api": {
+      "repo": "kubernetes-sigs/cluster-api",
+      "version": "v1.14.5",
+      "released": "2026-12-08",
+      "manifest": "cluster-api-components.yaml",
+      "manifest_url": "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.14.5/cluster-api-components.yaml",
+      "manifest_sha256": "e93523e552f7054f79474ea2bce9afa192b0c70f4215c0d6b2e492d4eba77a6d"
+    },
+    "capm3": {
+      "repo": "metal3-io/cluster-api-provider-metal3",
+      "version": "v1.14.3",
+      "released": "2026-11-19",
+      "manifest": "infrastructure-components.yaml",
+      "manifest_url": "https://github.com/metal3-io/cluster-api-provider-metal3/releases/download/v1.14.3/infrastructure-components.yaml",
+      "manifest_sha256": "e7758abda9c60eb02609743a2ffd99d06e64316b36b7f4953c48505af683b667"
+    },
+    "bmo": {
+      "repo": "metal3-io/baremetal-operator",
+      "version": "v0.14.3",
+      "released": "2026-11-18",
+      "manifest": "baremetal-operator.yaml",
+      "manifest_url": "https://github.com/metal3-io/baremetal-operator/releases/download/v0.14.3/baremetal-operator.yaml",
+      "manifest_sha256": "02e04382640c5cfa3bdb74d924aa3ba5baf3c5c60f1b9f4fae26df1c72e6afc7"
+    },
+    "ipam": {
+      "repo": "metal3-io/ip-address-manager",
+      "version": "v1.14.3",
+      "released": "2026-11-18",
+      "manifest": "ipam-components.yaml",
+      "manifest_url": "https://github.com/metal3-io/ip-address-manager/releases/download/v1.14.3/ipam-components.yaml",
+      "manifest_sha256": "c693215a94810ff935c303adbcd14f8535aec3653aa7cc32a6931f44b78f0c39"
+    },
+    "irso": {
+      "repo": "metal3-io/ironic-standalone-operator",
+      "version": "v0.12.0",
+      "released": "2026-10-07",
+      "manifest": "install.yaml",
+      "manifest_url": "https://github.com/metal3-io/ironic-standalone-operator/releases/download/v0.12.0/install.yaml",
+      "manifest_sha256": "c3c60c4d1cd37ba8d8f0874ffb520d4a64b17f57923b16d578b8399c3d28c67c"
+    },
+    "cert_manager": {
+      "repo": "cert-manager/cert-manager",
+      "version": "v1.21.3",
+      "released": "2026-10-23",
+      "manifest": "cert-manager.yaml",
+      "manifest_url": "https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/cert-manager.yaml",
+      "manifest_sha256": "c04a51295adda2b1a775146751f973e787190778c7f35180861d9678876e5c74"
+    }
+  },
+  "held_back": [
+    {
+      "component": "cluster_api",
+      "newest": "v1.15.0",
+      "chosen": "v1.14.5",
+      "reason": "newer CAPI minor has no GA CAPM3/BMO/IPAM on the same minor"
+    }
+  ]
+}

@@ -27,7 +27,7 @@ jobs:
 
       - name: kubeconform
         run: |
-          find cluster -name '*.yaml' -print0 \
+          find cluster -name '*.yaml' ! -name '*-values.yaml' -print0 \
             | xargs -0 kubeconform -strict -ignore-missing-schemas -summary \
                 -schema-location default \
                 -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
@@ -41,6 +41,18 @@ jobs:
           if grep -q '\${' /tmp/cc.yaml; then
             echo "unresolved variables in rendered ClusterClass"; exit 1
           fi
+
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Proven version set is current and fresh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAX_AGE_DAYS: 30
+        run: |
+          chmod +x scripts/05-resolve-versions.sh
+          ./scripts/05-resolve-versions.sh --check
 
   secrets:
     runs-on: ubuntu-latest

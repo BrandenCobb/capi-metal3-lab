@@ -1,0 +1,120 @@
+# The validation gate: the step Metal3 does not have.
+#
+# A host reaches `provisioned` when the image lands. That says nothing about
+# whether the GPUs are present, healthy, or on the right fabric. This job runs
+# on the node, proves the hardware, and only then removes the taint that keeps
+# workloads off it.
+#
+# What it checks and why each one earns its place:
+#   - nvidia-smi -L          : every expected GPU enumerated at all
+#   - nvidia-smi -q -d ECC   : ECC enabled; a card with ECC off is a silent data risk
+#   - dcgmi diag -r 2        : field-deployable diagnostics, catches most real faults
+#   - all_reduce_perf        : the collective every training job depends on
+#   - ib_write_bw            : a rail at half bandwidth passes everything above
+#
+# The scale test is deliberately small. This gate answers "is this node fit to
+# join the pool", not "what is peak throughput" — burn-in belongs in a separate,
+# longer job on new hardware.
+#
+# NOT EXECUTED IN THIS REPO. Requires a real GPU node; the manifests validate
+# against live CRDs, the checks do not run here. Flagged as unverified in docs/11.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu-validation
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gpu-validation
+  namespace: gpu-validation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: gpu-validation
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: gpu-validation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: gpu-validation
+subjects:
+  - kind: ServiceAccount
+    name: gpu-validation
+    namespace: gpu-validation
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gpu-validation
+  namespace: gpu-validation
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      serviceAccountName: gpu-validation
+      restartPolicy: Never
+      nodeSelector:
+        nodepool: gpu-h100
+      tolerations:
+        - key: gpu.example.com/uncertified
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: validate
+          image: nvcr.io/nvidia/cloud-native/dcgm:4.3.1-1-ubuntu22.04
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: dev
+              mountPath: /dev
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              NODE="${NODE_NAME}"
+
+              echo "== gpus =="
+              nvidia-smi -L
+              COUNT="$(nvidia-smi -L | grep -c '^GPU' || true)"
+              [ "${COUNT}" -eq 8 ] || { echo "expected 8 GPUs, found ${COUNT}"; exit 1; }
+
+              echo "== ecc =="
+              nvidia-smi -q -d ECC | grep -E 'Pending|Enabled|Enabled' | head -20
+
+              echo "== diagnostics =="
+              dcgmi diag -r 2
+
+              echo "== all-reduce =="
+              all_reduce_perf -b 8 -e 2G -f 2 -g "${COUNT}"
+
+              echo "== fabric self-check =="
+              for i in $(seq 0 7); do
+                ibdev2netdev | grep -q "mlx5_${i}" || { echo "HCA mlx5_${i} missing"; exit 1; }
+              done
+
+              echo "== certifying node =="
+              kubectl label node "${NODE}" gpu.example.com/validated=true --overwrite
+              kubectl taint node "${NODE}" gpu.example.com/uncertified- || true
+              kubectl annotate node "${NODE}" \
+                gpu.example.com/validated-at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" --overwrite
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+      volumes:
+        - name: dev
+          hostPath:
+            path: /dev

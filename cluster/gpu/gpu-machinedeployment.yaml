@@ -1,0 +1,97 @@
+# A GPU node pool for Metal3 — the objects, not the theory.
+#
+# Four deliberate choices, each from a failure this repo has hit or reasoned
+# through (docs/11):
+#
+#   1. hostSelector requires `state: ready` as well as `gpu-model`. Without the
+#      state label, a quarantined or half-repaired host gets claimed by the next
+#      Machine that needs capacity — the quiet way a fleet eats spare hardware.
+#   2. The node joins tainted (`gpu.example.com/uncertified`), managed by CAPI at
+#      Machine level with `propagation: OnInitialization`. `Always` would make
+#      CAPI re-add the taint the validation gate removes, and the node would
+#      never become schedulable.
+#   3. rootDeviceHints is NOT here. It does not exist on CAPM3 v1beta2's
+#      Metal3MachineTemplate — it is a BareMetalHost field (`spec.rootDeviceHints`,
+#      set in the host inventory, by WWN, never `deviceName`). The template only
+#      carries the image.
+#   4. Every reference uses `apiGroup`, not `apiVersion` — the v1beta2 contract
+#      change. `apiVersion` here fails strict decoding on apply.
+#
+# Rendered with envsubst from env/variables.env. Not directly appliable.
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Metal3MachineTemplate
+metadata:
+  name: gpu-h100-template
+  namespace: ${NAMESPACE}
+spec:
+  nodeReuse: false
+  template:
+    spec:
+      automatedCleaningMode: metadata
+      image:
+        url: ${IMAGE_URL}
+        checksum: ${IMAGE_CHECKSUM}
+        checksumType: ${IMAGE_CHECKSUM_TYPE}
+        diskFormat: ${IMAGE_FORMAT}
+      hostSelector:
+        matchLabels:
+          gpu-model: h100-80gb
+          gpu-count: "8"
+          state: ready
+        matchExpressions:
+          - key: rack
+            operator: Exists
+---
+apiVersion: bootstrap.cluster.x-k8s.io/v1beta2
+kind: KubeadmConfigTemplate
+metadata:
+  name: gpu-h100-bootstrap
+  namespace: ${NAMESPACE}
+spec:
+  template:
+    spec:
+      joinConfiguration:
+        nodeRegistration:
+          name: '{{ ds.meta_data.name }}'
+          kubeletExtraArgs:
+            - name: node-labels
+              value: 'nodepool=gpu-h100,gpu-model=h100-80gb,nvidia.com/gpu.present=true'
+            - name: max-pods
+              value: "110"
+---
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: MachineDeployment
+metadata:
+  name: gpu-h100-md
+  namespace: ${NAMESPACE}
+spec:
+  clusterName: ${CLUSTER_NAME}
+  replicas: 2
+  selector:
+    matchLabels:
+      cluster.x-k8s.io/cluster-name: ${CLUSTER_NAME}
+      nodepool: gpu-h100
+  template:
+    metadata:
+      labels:
+        cluster.x-k8s.io/cluster-name: ${CLUSTER_NAME}
+        nodepool: gpu-h100
+        gpu-model: h100-80gb
+    spec:
+      clusterName: ${CLUSTER_NAME}
+      version: ${KUBERNETES_VERSION}
+      failureDomain: ${GPU_FAILURE_DOMAIN}
+      taints:
+        - key: gpu.example.com/uncertified
+          effect: NoSchedule
+          propagation: OnInitialization
+      bootstrap:
+        configRef:
+          apiGroup: bootstrap.cluster.x-k8s.io
+          kind: KubeadmConfigTemplate
+          name: gpu-h100-bootstrap
+      infrastructureRef:
+        apiGroup: infrastructure.cluster.x-k8s.io
+        kind: Metal3MachineTemplate
+        name: gpu-h100-template

@@ -1,4 +1,4 @@
-.PHONY: help check mgmt providers hosts cluster verify validate teardown clean
+.PHONY: help verify-all versions versions-update versions-check emu-up emu-sushy emu-ironic emu-bmh emu-provision emu-status emu-down contract check mgmt providers hosts cluster verify validate teardown clean
 
 SHELL := /usr/bin/env bash
 REPO  := $(shell pwd)
@@ -6,6 +6,16 @@ REPO  := $(shell pwd)
 help:
 	@echo "capi-metal3-lab"
 	@echo ""
+	@echo "  make versions        resolve the newest *proven* provider set, report drift"
+	@echo "  make versions-update rewrite env/versions.lock.json (commit it)"
+	@echo "  make versions-check  fail on drift or a stale lock (CI gate)"
+	@echo "  make emu-up          Path A: libvirt network, pool, 3 UEFI VMs"
+	@echo "  make emu-sushy       redfish endpoint (sushy-tools) on the kind network"
+	@echo "  make emu-ironic      IPA images + Ironic + httpd"
+	@echo "  make emu-bmh         register the VMs as BareMetalHosts"
+	@echo "  make emu-status      show BMH state and the Ironic endpoint"
+	@echo "  make emu-down        delete the VMs, network and containers"
+	@echo "  make contract        install locked CRDs in a throwaway kind cluster, then dry-run every manifest"
 	@echo "  make check      verify toolchain + provider availability (read-only)"
 	@echo "  make mgmt       create the kind management cluster"
 	@echo "  make providers  install cert-manager, CAPI, kubeadm, Metal3"
@@ -15,6 +25,41 @@ help:
 	@echo "  make validate   yamllint + shellcheck + kubeconform"
 	@echo "  make teardown   delete the lab (prompts twice)"
 	@echo "  make clean      remove rendered/ artefacts"
+
+versions:
+	@./scripts/05-resolve-versions.sh
+
+versions-update:
+	@./scripts/05-resolve-versions.sh --update
+
+versions-check:
+	@./scripts/05-resolve-versions.sh --check
+
+emu-up:
+	@./scripts/15-emulated-hosts.sh up
+
+emu-sushy:
+	@./scripts/15-emulated-hosts.sh sushy
+
+emu-ironic:
+	@./scripts/15-emulated-hosts.sh ironic
+
+emu-bmh:
+	@./scripts/15-emulated-hosts.sh bmh
+
+emu-provision:
+	@./scripts/15-emulated-hosts.sh provision
+
+emu-status:
+	@./scripts/15-emulated-hosts.sh status
+
+emu-down:
+	@./scripts/15-emulated-hosts.sh down
+
+contract:
+	@./scripts/55-crd-contract.sh
+
+verify-all: versions-check validate verify
 
 check:
 	@./scripts/00-check-prereqs.sh
@@ -40,7 +85,7 @@ validate:
 	@echo "== shellcheck =="
 	@shellcheck scripts/*.sh
 	@echo "== kubeconform (skip missing CRD schemas) =="
-	@find cluster -name '*.yaml' -print0 \
+	@find cluster -name '*.yaml' ! -name '*-values.yaml' -print0 \
 	  | xargs -0 kubeconform -strict -ignore-missing-schemas -summary \
 	      -schema-location default \
 	      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'

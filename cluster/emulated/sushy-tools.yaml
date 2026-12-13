@@ -1,0 +1,91 @@
+# sushy-tools as a Redfish endpoint in front of libvirt.
+#
+# The lab runs this with `docker run` (scripts/15-emulated-hosts.sh sushy)
+# because it must join the kind Docker network by name, not a Kubernetes
+# overlay network. This manifest is the same thing as a Pod for reference
+# or for clusters whose sushy-tools lives inside Kubernetes with a hostPath
+# mount to the libvirt socket.
+#
+# Notes:
+# - SUSHY_EMULATOR_LISTEN_IP must be '::' (or 0.0.0.0) so BMO can reach it.
+# - TMPDIR must be a directory that libvirt/qemu can also read, because the
+#   image path is attached to the domain by the libvirt driver.
+# - The libvirt driver requires a storage pool named "default" to stage
+#   virtual media. Without it InsertMedia returns HTTP 500
+#   "Storage pool not found: no storage pool with matching name 'default'".
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sushy-tools
+  namespace: default
+  labels:
+    app: sushy-tools
+spec:
+  hostNetwork: false
+  containers:
+    - name: sushy-tools
+      image: quay.io/metal3-io/sushy-tools:latest
+      securityContext:
+        runAsUser: 0
+      env:
+        - name: TMPDIR
+          value: /vmedia
+      ports:
+        - containerPort: 8000
+          name: redfish
+      volumeMounts:
+        - name: libvirt-sock
+          mountPath: /var/run/libvirt/libvirt-sock
+        - name: libvirt-sock-ro
+          mountPath: /var/run/libvirt/libvirt-sock-ro
+        - name: vmedia
+          mountPath: /vmedia
+        - name: config
+          mountPath: /root/sushy/conf.py
+          readOnly: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: "1"
+          memory: 512Mi
+  volumes:
+    - name: libvirt-sock
+      hostPath:
+        path: /var/run/libvirt/libvirt-sock
+        type: Socket
+    - name: libvirt-sock-ro
+      hostPath:
+        path: /var/run/libvirt/libvirt-sock-ro
+        type: Socket
+    - name: vmedia
+      hostPath:
+        path: /var/lib/libvirt/images/vmedia
+        type: DirectoryOrCreate
+    - name: config
+      configMap:
+        name: sushy-tools-config
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sushy-tools-config
+  namespace: default
+data:
+  conf.py: |
+    SUSHY_EMULATOR_LIBVIRT_URI = 'qemu:///system'
+    SUSHY_EMULATOR_LISTEN_IP = '::'
+    SUSHY_EMULATOR_LISTEN_PORT = 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sushy-tools
+  namespace: default
+spec:
+  selector:
+    app: sushy-tools
+  ports:
+    - port: 8000
+      targetPort: redfish
