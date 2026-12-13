@@ -45,6 +45,24 @@ trap cleanup EXIT
 
 lock_get() { jq -r --arg c "$1" --arg f "$2" '.components[$c][$f] // empty' "${LOCK}"; }
 
+# Provider release manifests ship clusterctl-style placeholders such as
+# ${CAPI_INSECURE_DIAGNOSTICS:=false}. `kubectl apply` does not substitute them,
+# and the controller dies on `invalid argument "${...}" for --insecure-diagnostics`.
+# clusterctl does this substitution for you; applying the raw manifest does not,
+# so render it here: resolve `:-`/`:=` defaults, then envsubst the rest.
+render_manifest() { # in, out
+  local in="$1" out="$2" ref='$'
+  sed -E \
+    -e 's/\$\{[A-Za-z_][A-Za-z0-9_]*:-([^}]*)\}/\1/g' \
+    -e 's/\$\{[A-Za-z_][A-Za-z0-9_]*:=([^}]*)\}/\1/g' \
+    "${in}" | envsubst > "${out}"
+  if grep -qF "${ref}{" "${out}"; then
+    echo "unresolved placeholders remain in ${in}:" >&2
+    grep -oE "\$\{[A-Za-z_][A-Za-z0-9_]*[^}]*\}" "${out}" | sort -u | head -10 >&2
+    return 1
+  fi
+}
+
 # Download a component's release manifest and verify it against the pinned
 # digest. A mismatch means the lock no longer describes what upstream serves —
 # which is exactly the thing a tag cannot tell you.
@@ -115,27 +133,62 @@ wait_webhook() { # namespace, service, timeout_s
   return 1
 }
 
+
+# Applying the raw release manifest is not the same as `clusterctl init`: the
+# manifest ships `--feature-gates=MachinePool=true` only, so ClusterTopology and
+# MachineTaintPropagation stay off and the API server rejects ClusterClass and
+# Machine taints with "can be set only if the ... feature flag is enabled".
+enable_gates() { # namespace, deployment, "gate=value,..."
+  local ns="$1" dep="$2" extra="$3" cur idx over merged
+  cur="$(kubectl -n "${ns}" get deploy "${dep}" -o json \
+    | jq -r '[.spec.template.spec.containers[0].args[] | select(startswith("--feature-gates="))][0] | sub("--feature-gates="; "")')"
+  idx="$(kubectl -n "${ns}" get deploy "${dep}" -o json \
+    | jq -r '.spec.template.spec.containers[0].args | to_entries[] | select(.value|startswith("--feature-gates=")) | .key' | head -1)"
+  if [ -z "${idx}" ] || [ "${idx}" = "null" ]; then
+    echo "  no --feature-gates arg on ${dep}; refusing to guess" >&2
+    return 1
+  fi
+  over="$(jq -cn --arg s "${extra}" '$s | split(",") | map(split("=") | {(.[0]): (.[1] // "true")}) | add')"
+  # Replace existing keys rather than appending duplicates: the manifests ship
+  # explicit ClusterTopology=false / MachineTaintPropagation=false, and a second
+  # --feature-gates flag would be a coin flip on which value wins.
+  merged="$(jq -rn --arg cur "${cur}" --argjson over "${over}" '
+    ($cur | split(",") | map(split("=") | {(.[0]): (.[1] // "true")}) | add) + $over
+    | to_entries | map("\(.key)=\(.value)") | join(",")')"
+  kubectl -n "${ns}" patch deploy "${dep}" --type=json \
+    -p "[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/args/${idx}\",\"value\":\"--feature-gates=${merged}\"}]" >/dev/null
+  kubectl -n "${ns}" rollout status "deploy/${dep}" --timeout=180s >/dev/null
+  echo "  feature gates: ${merged}"
+}
+
 echo "== 3. install in the documented order =="
 echo "  cert-manager"
-kubectl apply -f "${WORK}/cert-manager.yaml" >/dev/null
+render_manifest "${WORK}/cert-manager.yaml" "${WORK}/cert-manager.rendered.yaml"
+kubectl apply -f "${WORK}/cert-manager.rendered.yaml" >/dev/null
 kubectl -n cert-manager wait --for=condition=Available deployment --all --timeout=240s >/dev/null
 
 echo "  baremetal-operator (creates the BareMetalHost CRD first, on purpose)"
-kubectl apply -f "${WORK}/bmo.yaml" >/dev/null
+render_manifest "${WORK}/bmo.yaml" "${WORK}/bmo.rendered.yaml"
+kubectl apply -f "${WORK}/bmo.rendered.yaml" >/dev/null
 kubectl wait --for=condition=Established --timeout=120s crd/baremetalhosts.metal3.io >/dev/null
 
 echo "  cluster-api core"
-kubectl apply -f "${WORK}/capi.yaml" >/dev/null
+render_manifest "${WORK}/capi.yaml" "${WORK}/capi.rendered.yaml"
+kubectl apply -f "${WORK}/capi.rendered.yaml" >/dev/null
 kubectl wait --for=condition=Established --timeout=180s crd/machinedeployments.cluster.x-k8s.io >/dev/null
 kubectl wait --for=condition=Established --timeout=180s crd/kubeadmconfigs.bootstrap.cluster.x-k8s.io >/dev/null
 wait_deploy capi-system capi-controller-manager
+enable_gates capi-system capi-controller-manager "ClusterTopology=true,MachineTaintPropagation=true"
+enable_gates capi-kubeadm-control-plane-system capi-kubeadm-control-plane-controller-manager "ClusterTopology=true"
 
 echo "  capm3"
-kubectl apply -f "${WORK}/capm3.yaml" >/dev/null
+render_manifest "${WORK}/capm3.yaml" "${WORK}/capm3.rendered.yaml"
+kubectl apply -f "${WORK}/capm3.rendered.yaml" >/dev/null
 kubectl wait --for=condition=Established --timeout=180s crd/metal3machinetemplates.infrastructure.cluster.x-k8s.io >/dev/null
 
 echo "  ipam"
-kubectl apply -f "${WORK}/ipam.yaml" >/dev/null
+render_manifest "${WORK}/ipam.yaml" "${WORK}/ipam.rendered.yaml"
+kubectl apply -f "${WORK}/ipam.rendered.yaml" >/dev/null
 kubectl wait --for=condition=Established --timeout=120s crd/ipaddressclaims.ipam.cluster.x-k8s.io >/dev/null
 
 echo "  waiting for admission webhooks to serve"

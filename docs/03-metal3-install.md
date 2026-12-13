@@ -99,6 +99,16 @@ kubectl api-resources | grep baremetalhosts            # baremetalhosts  metal3.
 clusterctl init --core cluster-api --bootstrap kubeadm --control-plane kubeadm
 ```
 
+### If you install the release manifests instead of using clusterctl
+
+`kubectl apply -f cluster-api-components.yaml` is *not* equivalent, and the difference is silent until something is rejected:
+
+- **Placeholders.** The manifests carry clusterctl-style variables such as `${CAPI_INSECURE_DIAGNOSTICS:=false}`. Applied raw, the controller exits with `invalid argument "${CAPI_INSECURE_DIAGNOSTICS:=false}" for "--insecure-diagnostics"`. Resolve `:-`/`:=` defaults before applying (`scripts/55-crd-contract.sh` does this), or use clusterctl.
+- **Feature gates default off.** The shipped args are `--feature-gates=MachinePool=true` on core and `ClusterTopology=false,MachineTaintPropagation=false` on the kubeadm control-plane provider. Result: `ClusterClass` and topology `Cluster` objects are rejected with *"can be set only if the ClusterTopology feature flag is enabled"*, and `MachineDeployment` taints are rejected with *"taints are not allowed to be set when the feature gate MachineTaintPropagation is disabled"*. Patch the deployment args and restart the controller.
+- **Replacing, not appending.** A second `--feature-gates` flag is a coin flip on which value wins. Rewrite the existing flag's value.
+
+`scripts/55-crd-contract.sh` does all three, and CI runs it, so these stay true rather than becoming folklore.
+
 ## Step 4 — CAPM3
 
 ```bash
