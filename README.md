@@ -12,6 +12,21 @@ A hands-on lab for provisioning **bare-metal Kubernetes with Cluster API (CAPI) 
 
 ---
 
+## Check the claims yourself
+
+Every claim in this repo has a command behind it, and CI runs three of them on every push:
+
+| Claim | Evidence | Verify |
+|---|---|---|
+| Emulated hosts reach `available` with real inventory | 3 libvirt VMs as `BareMetalHost`s, IPA-reported CPU/NIC/disk | `make emu-up emu-sushy emu-ironic emu-bmh` |
+| Every manifest is accepted by the provider APIs it targets | CI job `contract`: install the locked CRDs, server-dry-run all 5 manifests | `make contract` |
+| The pinned provider set is current and compatible | CI job `versions`: GA + paired minors + manifest sha256, 30-day age gate | `make versions` |
+| YAML, shell, and committed secrets are clean | CI job `lint` + `secrets` | `make validate` |
+
+If a command here does not do what the table says, that is a bug worth an issue.
+
+---
+
 ## Project status
 
 This is an **active lab**, not a product and not a reference architecture.
