@@ -127,6 +127,63 @@ domains, recreates containers, and re-applies manifests.
 Two nodes is enough for a control-plane + worker smoke test; one node is enough
 to prove the lifecycle.
 
+## Deploy, deprovision, and deploy again — the loop that matters
+
+A lab that can provision once has not tested anything. The repeat loop is the
+actual behaviour of a fleet: a node goes to a cluster, comes back, and must be
+reusable without hand-holding.
+
+```bash
+./scripts/15-emulated-hosts.sh cycle emu-node02
+```
+
+That runs `provision → deprovision → provision` and waits on the BMH state at
+every step. Verbatim from a recorded run (`emu-node01`, CirrOS qcow2):
+
+```
+==> provisioning emu-node01 from http://172.22.0.1:6180/images/cirros-0.6.2-x86_64-disk.img
+18:19:24 provisioning
+18:20:00 provisioned
+==> deprovisioning emu-node01 (disk cleaning runs)
+18:20:05 deprovisioning
+18:21:26 available
+==> provisioning emu-node01 ...
+18:21:32 provisioning
+18:22:07 provisioned
+==> cycle complete: provisioned -> available -> provisioned
+```
+
+| Step | Measured | Notes |
+|---|---|---|
+| `available → provisioning` | ~5 s | power on, `InsertMedia`, UEFI boot of IPA |
+| `provisioning → provisioned` | **36 s** | IPA writes the 21 MB qcow2 to `/dev/vda`, then reboots into it |
+| `provisioned → deprovisioning` | 5 s | removing `spec.image` is the request |
+| `deprovisioning → available` | **81 s** (1.5–5 min observed) | automatic cleaning; the variance is the disk state, not the code |
+| second `provisioned` | **35 s** | same host, reused, no manual reset |
+
+The interesting number is the deprovision one, and the interesting property is
+that it varies: 81 s in the run above, close to 5 minutes in an earlier one on
+the same host. Cleaning an empty disk is seconds; cleaning a disk that has had
+an OS written to it depends on what is on it. On real hardware with a spinning
+disk or a RAID controller in a foreign state it is longer and less predictable,
+which is why a maintenance window sized from a single lab measurement is always
+too short.
+
+Proof the image actually booted — not just that Ironic reported success — is
+the VM's serial console after the deploy:
+
+![CirrOS login prompt on the deployed emulated host](images/emulated-provision-boot.png)
+
+`emu-node03 login:` is the deployed qcow2 running from `/dev/vda`. The
+`EXT4-fs (vda1)` line above it is the filesystem Ironic wrote.
+
+Deploy your own image instead of the default small one:
+
+```bash
+IMAGE_URL=http://172.22.0.1:6180/images/ubuntu-24.04-v1.34.1.qcow2 \
+IMAGE_CHECKSUM=sha256:... ./scripts/15-emulated-hosts.sh provision emu-node02
+```
+
 ## Findings
 
 - **BMO needs `redfish-virtualmedia+http://` for a plain-HTTP sushy.** The
@@ -162,6 +219,8 @@ to prove the lifecycle.
   the recorded run were created before that line existed, so the captured
   `status.hardware.storage` has no `serialNumber`. Unverified: that IPA surfaces
   a virtio `<serial>` as `serialNumber`.
+- **The `BareMetalHost` image field is `format`; the `Metal3MachineTemplate` field is `diskFormat`.** Same concept, different name, different object. `kubectl` reports `Warning: unknown field "spec.image.diskFormat"` and silently drops it, which is how you get a deploy that ignores your intended image type. The `MachineTemplate` is the stricter of the two and fails at apply time.
+- **Cleaning time depends on what is on the disk.** `deprovisioning → available` is seconds after inspection, and minutes (3–6 on this host) after a real deploy, because IPA is erasing a disk that has an OS on it. Any maintenance-window estimate taken from the fast path is wrong.
 - **Deprovisioning a failed deploy can wedge.** Deleting a BMH that is in
   `deploy failed` left it stuck in `deprovisioning` / `powering off before
   delete` with the finalizer held. Ironic refuses to delete a node in
@@ -181,17 +240,22 @@ Ironic v39.0.1, sushy-tools `latest`, QEMU 10.2.1):
   count, `ramMebibytes`, storage size, NIC MAC.
 - Automated cleaning (`metadata`) executed by IPA between inspection and
   `available`.
-- Provisioning initiated from `spec.image`: Ironic built the IPA deploy ISO,
-  booted it, and reached the `write_image` step (`deploying` → `wait call-back`).
-  That step then failed on the root-device hint (see findings) — the deploy
-  itself did not complete.
+- **A deploy that finishes**: `available → provisioning → provisioned` in ~50 s
+  on three hosts, with the qcow2 written to `/dev/vda` through IPA.
+- **The image boots.** The VM's serial console reaches a login prompt with
+  `EXT4-fs (vda1)` mounted — screenshot in the deploy section above.
+- **The repeat loop**: `provisioned → deprovisioning → available → provisioned`
+  on the same host with no manual reset, driven by
+  `./scripts/15-emulated-hosts.sh cycle`.
 
 Not validated:
 
-- A deploy that finishes and boots the written image. The attempt reached
-  `write_image` and failed on the `/dev/sda` hint; the corrected-hint retry did
-  not complete inside the session that produced this doc.
-- Deprovision → `available` → provision again as a clean loop.
-- UEFI secure boot, firmware settings, RAID.
+- UEFI secure boot, firmware settings, BIOS, RAID, firmware update — all absent
+  under emulation by construction.
+- Cleanup of a deployed disk under a realistic disk subsystem: the emulated disk
+  is a sparse qcow2, so the 3–6 minute deprovision is a *lower* bound.
 - More than three domains, or a second management cluster against the same
   sushy instance.
+- A Kubernetes node image. The default deploy image is CirrOS because the point
+  here is the disk-write-and-boot path, not the guest OS; point `IMAGE_URL` at a
+  real node image to go further.

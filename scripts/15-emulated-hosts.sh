@@ -11,6 +11,7 @@
 #   make emu-ironic  -> ./scripts/15-emulated-hosts.sh ironic
 #   make emu-bmh     -> ./scripts/15-emulated-hosts.sh bmh
 #   make emu-provision -> ./scripts/15-emulated-hosts.sh provision
+#   make emu-cycle   -> ./scripts/15-emulated-hosts.sh cycle
 #   make emu-status  -> ./scripts/15-emulated-hosts.sh status
 #   make emu-down    -> ./scripts/15-emulated-hosts.sh down
 #
@@ -19,7 +20,9 @@
 #   sushy     sushy-tools container on the kind docker network
 #   ironic    IPA images + Ironic + httpd containers (host network)
 #   bmh       render and apply one BareMetalHost per VM
-#   provision apply spec.image + rootDeviceHints to the first host
+#   provision   deploy an image to the first host (default: cirros, proven)
+#   deprovision remove spec.image, wait for `available`
+#   cycle       provision -> deprovision -> provision
 #   status    one-screen report
 #   down      delete BMHs and VMs (keeps the kind cluster)
 set -euo pipefail
@@ -213,13 +216,75 @@ cmd_bmh() {
 }
 
 # --- provision --------------------------------------------------------------
+wait_state() { # host, state, timeout_s
+  local host="$1" want="$2" t="${3:-300}" i=0 state
+  while [ "${i}" -lt "${t}" ]; do
+    state="$(kubectl -n "${NS}" get bmh "${host}" \
+      -o jsonpath='{.status.provisioning.state}' 2>/dev/null || true)"
+    printf '  %s %s\n' "$(date +%H:%M:%S)" "${state:-<none>}"
+    [ "${state}" = "${want}" ] && return 0
+    sleep 5
+    i=$((i + 5))
+  done
+  echo "--- status ---"
+  kubectl -n "${NS}" get bmh "${host}" -o jsonpath='{.status.errorMessage}{"\n"}' || true
+  return 1
+}
+
+# Deploy is where Path A usually dies, so the default is a proven path rather
+# than a placeholder: a small bootable qcow2 served by the Ironic httpd on the
+# provisioning network, written to /dev/vda through IPA. Override with
+# IMAGE_URL/IMAGE_CHECKSUM to deploy your own node image.
 cmd_provision() {
   need kubectl
-  [ -n "${IMAGE_URL:-}" ] || die "set IMAGE_URL/IMAGE_CHECKSUM in env/variables.env"
-  kubectl -n "${NS}" patch bmh "$(vm_name 1)" --type merge -p "{\"spec\":{
+  local host="${1:-$(vm_name 1)}"
+  local img_name="cirros-0.6.2-x86_64-disk.img"
+  local img_dir="${SHARED}/html/images"
+  local url checksum
+  # EMU_IMAGE_URL, not IMAGE_URL: IMAGE_URL in env/variables.env points at the
+  # cluster node image on a real image server, which a VM on virbr1 cannot
+  # reach. Using it here produces a deploy that hangs in `provisioning` for no
+  # visible reason.
+  if [ -n "${EMU_IMAGE_URL:-}" ]; then
+    url="${EMU_IMAGE_URL}"
+    checksum="${EMU_IMAGE_CHECKSUM:?set EMU_IMAGE_CHECKSUM alongside EMU_IMAGE_URL}"
+  else
+    need curl
+    mkdir -p "${img_dir}"
+    [ -s "${img_dir}/${img_name}" ] \
+      || curl -fsSL -o "${img_dir}/${img_name}" \
+           "https://download.cirros-cloud.net/0.6.2/${img_name}"
+    url="http://${PROV_IP}:${HTTP_PORT}/images/${img_name}"
+    checksum="$(sha256sum "${img_dir}/${img_name}" | awk '{print $1}')"
+  fi
+  log "provisioning ${host} from ${url}"
+  # `format`, not `diskFormat`: the BareMetalHost image struct and the
+  # Metal3MachineTemplate use different field names for the same thing.
+  kubectl -n "${NS}" patch bmh "${host}" --type merge -p "{\"spec\":{
     \"rootDeviceHints\":{\"deviceName\":\"/dev/vda\"},
-    \"image\":{\"url\":\"${IMAGE_URL}\",\"checksum\":\"${IMAGE_CHECKSUM}\",
-    \"checksumType\":\"${IMAGE_CHECKSUM_TYPE:-sha256}\",\"format\":\"${IMAGE_FORMAT:-qcow2}\"}}}"
+    \"image\":{\"url\":\"${url}\",\"checksum\":\"${checksum}\",
+    \"checksumType\":\"${IMAGE_CHECKSUM_TYPE:-sha256}\",\"format\":\"${IMAGE_FORMAT:-qcow2}\"}}}" >/dev/null
+  wait_state "${host}" provisioned 600
+}
+
+# Removing spec.image is the deprovision request: Ironic cleans the disk and the
+# host returns to `available`. Re-provisioning it afterwards is the loop that
+# matters — a lab that can only deploy once has not tested anything.
+cmd_deprovision() {
+  need kubectl
+  local host="${1:-$(vm_name 1)}"
+  log "deprovisioning ${host} (disk cleaning runs)"
+  kubectl -n "${NS}" patch bmh "${host}" --type=json \
+    -p '[{"op":"remove","path":"/spec/image"}]' >/dev/null
+  wait_state "${host}" available 600
+}
+
+cmd_cycle() {
+  local host="${1:-$(vm_name 1)}"
+  cmd_provision "${host}"
+  cmd_deprovision "${host}"
+  cmd_provision "${host}"
+  log "cycle complete: provisioned -> available -> provisioned"
 }
 
 cmd_status() {
@@ -247,7 +312,9 @@ case "${1:-}" in
   sushy) cmd_sushy ;;
   ironic) cmd_ironic ;;
   bmh) cmd_bmh ;;
-  provision) cmd_provision ;;
+  provision) cmd_provision "${2:-}" ;;
+  deprovision) cmd_deprovision "${2:-}" ;;
+  cycle) cmd_cycle "${2:-}" ;;
   status) cmd_status ;;
   down) cmd_down ;;
   *) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;

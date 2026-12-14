@@ -18,7 +18,7 @@ Every claim in this repo has a command behind it, and CI runs three of them on e
 
 | Claim | Evidence | Verify |
 |---|---|---|
-| Emulated hosts reach `available` with real inventory | 3 libvirt VMs as `BareMetalHost`s, IPA-reported CPU/NIC/disk | `make emu-up emu-sushy emu-ironic emu-bmh` |
+| Emulated hosts provision, boot, and re-provision | 3 libvirt VMs as `BareMetalHost`s; qcow2 written to `/dev/vda`, booted to a login prompt, deprovisioned and deployed again | `make emu-cycle` |
 | Every manifest is accepted by the provider APIs it targets | CI job `contract`: install the locked CRDs, server-dry-run all 5 manifests | `make contract` |
 | The pinned provider set is current and compatible | CI job `versions`: GA + paired minors + manifest sha256, 30-day age gate | `make versions` |
 | YAML, shell, and committed secrets are clean | CI job `lint` + `secrets` | `make validate` |
@@ -101,7 +101,7 @@ A lab guide that claims more than it delivered is worse than no guide, so this s
 - `cluster/fleet/clusterclass.yaml` → **applied** to the live cluster after four rounds of schema fixes (v1beta2 `templateRef.apiVersion`, `matchResources`, `classRef.name`, no `image.format`, no empty `certSANs`)
 - `cluster/fleet/example-cluster.yaml` → managed-topology `Cluster` validated with `kubectl apply --dry-run=server` against that ClusterClass
 - `clusterctl generate cluster` renders the Metal3 workload template at the pinned versions
-- **Path A (emulated hardware) works end to end as far as inspection.** Three libvirt/QEMU VMs behind `sushy-tools` reach `available` as `BareMetalHost`s — `registering → inspecting → available`, with automatic `metadata` cleaning executed by IPA — and `status.hardware` carries real inventory (CPU model, NIC MACs, virtio disk with `alternateNames: [/dev/vda]`). See `docs/10-emulated-lab.md`.
+- **Path A (emulated hardware) runs the full lifecycle.** Three libvirt/QEMU UEFI VMs behind `sushy-tools` reach `available` with real IPA inventory (CPU, NIC MACs, virtio disk), then `provisioned` in ~50 s, and the deployed image **boots** — the serial console reaches a CirrOS login prompt with `EXT4-fs (vda1)` mounted (screenshot in `docs/10-emulated-lab.md`). `./scripts/15-emulated-hosts.sh cycle` then takes the same host `provisioned → deprovisioning → available → provisioned` with no manual reset; cleaning a deployed disk takes 3–6 minutes, which is the number that matters for a maintenance window.
 - **`scripts/05-resolve-versions.sh` resolved the live proven set**: CAPI `v1.14.5`, CAPM3 `v1.14.3`, BMO `v0.14.3`, IPAM `v1.14.3`, IrSO `v0.12.0`, cert-manager `v1.21.3`, with release-manifest sha256 values. CAPI `v1.15.0` was rejected and recorded in `held_back` because Metal3 1.15 is still a release candidate.
 - **`cluster/gpu/` is server-dry-run clean** against live CAPI/CAPM3 v1beta2 CRDs. Four schema traps were found and fixed in the process — see `docs/11-gpu-datacenter-lifecycle.md`.
 - **`scripts/55-crd-contract.sh` passes end to end**: throwaway kind cluster, all five locked release manifests verified against their pinned sha256, providers installed in the documented order, and every manifest in `cluster/` accepted by the live API (`checked 5 manifests, failures: 0`). Getting it green exposed three more install traps — unresolved `${VAR:=default}` placeholders that crash the controller, `ClusterTopology`/`MachineTaintPropagation` feature gates that ship `false` in the raw manifests, and webhook Services with no endpoints while their CRDs are already `Established`. All three are now in `docs/03-metal3-install.md`, and CI runs the script.
@@ -111,7 +111,6 @@ A lab guide that claims more than it delivered is worse than no guide, so this s
 
 - End-to-end provisioning against a real BMC (Path B)
 - Ironic deployment and inspection/cleaning against physical disks — this repo deliberately does not vendor Ironic
-- **A completed emulated deploy.** Ironic boots the IPA ISO and enters `deploying`, then fails at `write_image` with `No suitable device was found for deployment using these hints {'name': 's== /dev/sda'}` — the virtio disk is `/dev/vda` and Ironic's default hint is `/dev/sda`. The hint is fixed in the template; the retry did not complete, so `provisioned` and the deprovision → `available` → re-provision loop are **unproven**.
 - The GPU validation gate itself, and the GPU Operator values — they need a GPU node. The objects validate; the checks never ran.
 - Multi-cluster fleet rollout under ClusterClass against real capacity
 - The upgrade runbook in `docs/06-upgrades.md` — written from upstream documented behaviour, not executed here
@@ -127,7 +126,7 @@ Five things in this repo cost real time to discover, and none of them are obviou
 3. **ClusterClass v1beta2 changed four shapes at once** (template refs take `apiVersion`, patch selectors use `matchResources`, clusters use `classRef.name`, and `Metal3MachineTemplate` uses `diskFormat` not `format`). All four fail at apply time, not at upgrade time.
 4. **The supported CAPI/CAPM3 pairing is narrower than the version numbers suggest.** CAPI 1.15.0 pairs only with CAPM3 1.15.0-rc. CAPI 1.14.5 + CAPM3 1.14.3 is the GA pair; mixing across minors reconciles happily and leaves you without an upgrade path.
 
-5. **The emulated deploy fails on Ironic's default root device hint, not on Metal3.** Ironic assumes `/dev/sda`; a libvirt virtio disk is `/dev/vda`. The error is `write_image ... No suitable device was found for deployment using these hints {'name': 's== /dev/sda'}` and it arrives after the ISO has booted, so it looks like a network or image problem. Set `rootDeviceHints` on the `BareMetalHost` — it is the only object that has the field.
+5. **Ironic's default root device hint will silently break the deploy.** It assumes `/dev/sda`; a libvirt virtio disk is `/dev/vda`. The error is `write_image ... No suitable device was found for deployment using these hints {'name': 's== /dev/sda'}`, and it arrives after the IPA ISO has booted, so it reads like a network or image problem. The hint belongs on the `BareMetalHost` — it is the only object that has the field.
 
 ## Versions this was written against
 

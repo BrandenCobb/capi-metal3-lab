@@ -1,4 +1,4 @@
-.PHONY: help verify-all versions versions-update versions-check emu-up emu-sushy emu-ironic emu-bmh emu-provision emu-status emu-down contract check mgmt providers hosts cluster verify validate teardown clean
+.PHONY: help verify-all versions versions-update versions-check emu-up emu-sushy emu-ironic emu-bmh emu-provision emu-deprovision emu-cycle emu-status emu-down contract check mgmt providers hosts cluster verify validate teardown clean
 
 SHELL := /usr/bin/env bash
 REPO  := $(shell pwd)
@@ -13,6 +13,9 @@ help:
 	@echo "  make emu-sushy       redfish endpoint (sushy-tools) on the kind network"
 	@echo "  make emu-ironic      IPA images + Ironic + httpd"
 	@echo "  make emu-bmh         register the VMs as BareMetalHosts"
+	@echo "  make emu-provision   deploy an image to the first host (default: cirros)"
+	@echo "  make emu-deprovision remove spec.image, wait for available"
+	@echo "  make emu-cycle       provision -> deprovision -> provision (the real test)"
 	@echo "  make emu-status      show BMH state and the Ironic endpoint"
 	@echo "  make emu-down        delete the VMs, network and containers"
 	@echo "  make contract        install locked CRDs in a throwaway kind cluster, then dry-run every manifest"
@@ -49,6 +52,12 @@ emu-bmh:
 
 emu-provision:
 	@./scripts/15-emulated-hosts.sh provision
+
+emu-deprovision:
+	@./scripts/15-emulated-hosts.sh deprovision
+
+emu-cycle:
+	@./scripts/15-emulated-hosts.sh cycle
 
 emu-status:
 	@./scripts/15-emulated-hosts.sh status
