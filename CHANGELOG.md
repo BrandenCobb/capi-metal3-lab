@@ -15,8 +15,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `make versions` / `versions-update` / `versions-check` / `verify-all`; CI job `versions`
 
 ### Planned
-- Ironic via Ironic Standalone Operator, walked through end to end
-- Path A (sushy-tools + libvirt) from clean host to provisioned node, scripted
+- Ironic via Ironic Standalone Operator, walked through end to end (docs only today)
 - Real-BMC provisioning report with hardware/firmware notes
 - In-place OS upgrade path (currently replacement-only)
 

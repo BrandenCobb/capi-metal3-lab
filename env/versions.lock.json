@@ -1,7 +1,7 @@
 {
   "policy": "latest-proven",
   "policy_note": "GA only; every Metal3 component shares the CAPI minor. Newer-but-unpaired releases are listed in held_back and are not installed.",
-  "resolved_at": "2026-12-13T19:37:37Z",
+  "resolved_at": "2026-12-15T18:39:04Z",
   "compatibility": {
     "capi_minor": "1.14",
     "rule": "CAPM3 minor == CAPI minor; BMO and IPAM minor == CAPM3 minor"
@@ -41,11 +41,11 @@
     },
     "irso": {
       "repo": "metal3-io/ironic-standalone-operator",
-      "version": "v0.12.0",
-      "released": "2026-10-07",
+      "version": "v0.12.1",
+      "released": "2026-12-15",
       "manifest": "install.yaml",
-      "manifest_url": "https://github.com/metal3-io/ironic-standalone-operator/releases/download/v0.12.0/install.yaml",
-      "manifest_sha256": "c3c60c4d1cd37ba8d8f0874ffb520d4a64b17f57923b16d578b8399c3d28c67c"
+      "manifest_url": "https://github.com/metal3-io/ironic-standalone-operator/releases/download/v0.12.1/install.yaml",
+      "manifest_sha256": "4704ae5f2d00a2e3992101f72ca4d2ca874c7b66c2f8a2937c4c251e88cc5502"
     },
     "cert_manager": {
       "repo": "cert-manager/cert-manager",

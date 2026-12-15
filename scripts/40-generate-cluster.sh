@@ -5,6 +5,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 source "${REPO_ROOT}/env/variables.env"
+# shellcheck source=scripts/lib/versions.sh
+source "${REPO_ROOT}/scripts/lib/versions.sh"
+load_versions "${REPO_ROOT}"
 
 CAPM3_VERSION="${CAPM3_VERSION:-v1.14.3}"
 OUT="${REPO_ROOT}/rendered/${CLUSTER_NAME}.yaml"

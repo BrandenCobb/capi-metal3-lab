@@ -40,8 +40,8 @@ Upstream reference: <https://book.metal3.io/ironic/introduction.html> and the ir
 **The supported in-cluster path is the Ironic Standalone Operator (IrSO), not hand-rolled manifests.** IrSO takes an `Ironic` custom resource and renders the Deployment, Service, image cache, and — optionally — dnsmasq/keepalived and MariaDB wiring:
 
 ```bash
-export IRS_VERSION="${IRS_VERSION:-v0.12.0}"
-kubectl apply -f "https://github.com/metal3-io/ironic-standalone-operator/releases/download/${IRS_VERSION}/ironic-standalone-operator.yaml"
+export IRS_VERSION="v0.12.1"
+kubectl apply -f "https://github.com/metal3-io/ironic-standalone-operator/releases/download/${IRS_VERSION}/install.yaml"
 
 cat <<'EOF' | kubectl apply -f -
 apiVersion: ironic.metal3.io/v1alpha1
@@ -51,7 +51,7 @@ metadata:
   namespace: baremetal-operator-system
 spec:
   replicas: 1
-  version: "37.0"
+  version: "39.0"   # keep the Ironic major in step with the IPA image (env: IRONIC_IMAGE / IPA_IMAGE_URL)
   database:
     # replace with credentialsName: <secret> + a MariaDB deployment for anything
     # other than a throwaway lab — SQLite is ephemeral (see below)
@@ -67,9 +67,9 @@ Three IrSO facts that matter operationally:
 | Ironic runs **hostNetwork** | IrSO schedules one pod, node-pinned to a control plane by default. It can't be live-migrated, and a restart interrupts provisioning. Plan a maintenance window, not a rolling update. |
 | IrSO **does not issue certificates** | The Ironic TLS cert needs SANs for `<ironic>.<ns>.svc` *and* the provisioning IP, or BMO can't connect. |
 
-For a lab, the fastest path to a fully working stack is `metal3-io/metal3-dev-env`, which brings up Ironic + BMO + sushy-tools + libvirt VMs as emulated bare metal in one shot.
+For a lab, the fastest path to a fully working stack is `metal3-io/metal3-dev-env`, which brings up Ironic + BMO + sushy-tools + libvirt VMs as emulated bare metal in one shot. This repo's own Path A (`scripts/15-emulated-hosts.sh`, see `docs/10-emulated-lab.md`) is the smaller, readable version of the same idea.
 
-**This repo does not vendor an Ironic or IrSO deployment**, deliberately: Ironic's topology (in-cluster vs out, DB choice, TLS, which network it sits on, HA vs not) is the most environment-specific part of the stack, and a copy-pasted one is worse than none. Use IrSO as above, `metal3-dev-env` for Path A, and the upstream guide for Path B.
+**This repo does not vendor an in-cluster Ironic or IrSO deployment**, deliberately: Ironic's topology (in-cluster vs out, DB choice, TLS, which network it sits on, HA vs not) is the most environment-specific part of the stack, and a copy-pasted one is worse than none. Use IrSO as above, `scripts/15-emulated-hosts.sh` or `metal3-dev-env` for Path A, and the upstream guide for Path B.
 
 
 ## Step 2 — BMO
@@ -112,7 +112,7 @@ clusterctl init --core cluster-api --bootstrap kubeadm --control-plane kubeadm
 ## Step 4 — CAPM3
 
 ```bash
-clusterctl init --infrastructure metal3:v1.14.3
+clusterctl init --infrastructure metal3:v1.14.3 --ipam ipam:v1.14.3
 ```
 
 Once BMO and its CRDs exist, CAPM3's `baremetalhost` informer starts cleanly:

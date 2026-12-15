@@ -1,5 +1,5 @@
 # A managed-topology Cluster: everything about its shape comes from the ClusterClass.
-# Validated with `kubectl apply --dry-run=server` against CAPI v1.15.0 (Cluster v1beta2)
+# Validated with `kubectl apply --dry-run=server` against CAPI v1.14.5 (Cluster v1beta2)
 # on a kind management cluster with CAPM3 v1.14.3 installed.
 #
 # Note the v1beta2 shape: `classRef.name`, not `class`. In v1beta1 it was `class: <name>`.

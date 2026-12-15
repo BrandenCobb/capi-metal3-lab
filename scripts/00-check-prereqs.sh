@@ -6,9 +6,12 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 [ -f "${REPO_ROOT}/env/variables.env" ] && source "${REPO_ROOT}/env/variables.env"
+# shellcheck source=scripts/lib/versions.sh
+source "${REPO_ROOT}/scripts/lib/versions.sh"
+load_versions "${REPO_ROOT}"
 
 CAPM3_VERSION="${CAPM3_VERSION:-v1.14.3}"
-CAPI_VERSION="${CAPI_VERSION:-v1.15.0}"
+CAPI_VERSION="${CAPI_VERSION:-v1.14.5}"
 
 fail=0
 ok()   { printf '  \033[32mok\033[0m   %s\n' "$1"; }

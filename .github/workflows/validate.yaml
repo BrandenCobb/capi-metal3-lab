@@ -23,7 +23,7 @@ jobs:
         run: yamllint -c .yamllint.yml .
 
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck -x scripts/*.sh
 
       - name: kubeconform
         run: |
@@ -75,11 +75,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fail if real credentials were committed
-        run: |
-          # The example files must never carry real BMC passwords.
-          if grep -rn --include='*.env' --include='*.yaml' \
-               -E '(password|secret|token):[[:space:]]*[^<"$ ]{8,}' cluster env \
-               | grep -v 'changeme' | grep -v 'REPLACE_ME'; then
-            echo "possible committed credential — see matches above"; exit 1
-          fi
-          echo "no obvious committed credentials"
+        run: ./scripts/60-secret-scan.sh

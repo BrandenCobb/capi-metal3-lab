@@ -14,7 +14,7 @@ CAPI providers are built against a specific CAPI minor. Mixing across minors *re
 
 | CAPI | CAPM3 | BMO | Ironic | Status |
 |---|---|---|---|---|
-| v1.14.5 | v1.14.3 | v0.14.3 | 37.x (via IrSO 0.12) | **Recommended.** What this repo pins |
+| v1.14.5 | v1.14.3 | v0.14.3 | 39.x (Path A validated 39.0.1; IrSO 0.12) | **Recommended.** What this repo pins |
 | v1.13.x | v1.13.7 | v0.13.x | 35.x | Previous minor, still supported |
 | v1.15.0 | v1.15.0-rc.0 | v0.15.x-rc | 39.x | Release candidate — test only |
 | v1.14.x | v1.15.0-rc.0 | — | — | **Unsupported mix.** Reconciles anyway. Don't |

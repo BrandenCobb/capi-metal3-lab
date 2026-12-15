@@ -12,11 +12,15 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 [ -f "${REPO_ROOT}/env/variables.env" ] && source "${REPO_ROOT}/env/variables.env"
+# shellcheck source=scripts/lib/versions.sh
+source "${REPO_ROOT}/scripts/lib/versions.sh"
+load_versions "${REPO_ROOT}"
 
 CAPM3_VERSION="${CAPM3_VERSION:-v1.14.3}"
 CAPI_VERSION="${CAPI_VERSION:-v1.14.5}"
-CERT_MANAGER_VERSION="${CERT_MANAGER_VERSION:-v1.20.0}"
+CERT_MANAGER_VERSION="${CERT_MANAGER_VERSION:-v1.21.3}"
 BMO_VERSION="${BMO_VERSION:-v0.14.3}"
+IPAM_VERSION="${IPAM_VERSION:-v1.14.3}"
 
 echo "== 1/4 cert-manager ${CERT_MANAGER_VERSION} =="
 kubectl apply -f "https://github.com/cert-manager/cert-manager/releases/download/${CERT_MANAGER_VERSION}/cert-manager.yaml"
@@ -39,7 +43,7 @@ clusterctl init \
   --control-plane "kubeadm:${CAPI_VERSION}"
 
 echo "== 4/4 Metal3 infrastructure provider (CAPM3 ${CAPM3_VERSION}) =="
-clusterctl init --infrastructure "metal3:${CAPM3_VERSION}"
+clusterctl init --infrastructure "metal3:${CAPM3_VERSION}" --ipam "ipam:${IPAM_VERSION}"
 
 echo
 echo "== waiting for controllers =="

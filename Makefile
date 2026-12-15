@@ -1,4 +1,4 @@
-.PHONY: help verify-all versions versions-update versions-check emu-up emu-sushy emu-ironic emu-bmh emu-provision emu-deprovision emu-cycle emu-status emu-down contract check mgmt providers hosts cluster verify validate teardown clean
+.PHONY: help verify-all versions versions-update versions-check emu-up emu-sushy emu-ironic emu-bmh emu-provision emu-deprovision emu-cycle emu-status emu-down contract check mgmt providers hosts cluster clusterclass verify validate secrets teardown clean
 
 SHELL := /usr/bin/env bash
 REPO  := $(shell pwd)
@@ -24,8 +24,10 @@ help:
 	@echo "  make providers  install cert-manager, CAPI, kubeadm, Metal3"
 	@echo "  make hosts      render BareMetalHost manifests (prompts before apply)"
 	@echo "  make cluster    render workload cluster manifests (never applies)"
+	@echo "  make clusterclass  render the ClusterClass, dry-run it, then prompt before apply"
 	@echo "  make verify     print lab health report (read-only)"
-	@echo "  make validate   yamllint + shellcheck + kubeconform"
+	@echo "  make validate   yamllint + shellcheck + kubeconform + secret scan"
+	@echo "  make secrets    scan committed files for real-looking credentials"
 	@echo "  make teardown   delete the lab (prompts twice)"
 	@echo "  make clean      remove rendered/ artefacts"
 
@@ -85,6 +87,9 @@ hosts:
 cluster:
 	@./scripts/40-generate-cluster.sh
 
+clusterclass:
+	@./scripts/45-apply-clusterclass.sh
+
 verify:
 	@./scripts/50-verify.sh
 
@@ -92,12 +97,17 @@ validate:
 	@echo "== yamllint =="
 	@yamllint -c .yamllint.yml .
 	@echo "== shellcheck =="
-	@shellcheck scripts/*.sh
+	@shellcheck -x scripts/*.sh
 	@echo "== kubeconform (skip missing CRD schemas) =="
 	@find cluster -name '*.yaml' ! -name '*-values.yaml' -print0 \
 	  | xargs -0 kubeconform -strict -ignore-missing-schemas -summary \
 	      -schema-location default \
 	      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+	@echo "== committed-credential scan =="
+	@./scripts/60-secret-scan.sh
+
+secrets:
+	@./scripts/60-secret-scan.sh
 
 teardown:
 	@./scripts/99-teardown.sh

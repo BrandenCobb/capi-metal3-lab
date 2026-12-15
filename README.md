@@ -8,13 +8,11 @@
 
 A hands-on lab for provisioning **bare-metal Kubernetes with Cluster API (CAPI) and Metal3** — written for people who already run Kubernetes and want the parts that hurt: BMC integration, provisioning networks, host lifecycle, and *upgrades without bricking a rack*.
 
-> **Every command in here was typed.** The failure modes in `docs/07-troubleshooting.md` are ones this repo's author hit personally, including a provider-install ordering trap that produces no useful error message anywhere in the Kubernetes API.
-
 ---
 
 ## Check the claims yourself
 
-Every claim in this repo has a command behind it, and CI runs three of them on every push:
+Every claim in this repo has a command behind it. The contract, versions, and lint/secret checks are gated in CI on every push; the emulated lifecycle is a local proof you run yourself:
 
 | Claim | Evidence | Verify |
 |---|---|---|
@@ -46,9 +44,10 @@ If you find a bug or a doc that doesn't match what you observed, open an issue w
 
 ## Contents
 
+- [Check the claims yourself](#check-the-claims-yourself)
 - [Project status](#project-status)
 - [What's in here](#whats-in-here)
-- [Two paths through this lab](#two-paths-through-this-lab)
+- [Three paths through this lab](#three-paths-through-this-lab)
 - [Verification status](#verification-status)
 - [Findings worth reading even if you don't run this](#findings-worth-reading-even-if-you-dont-run-this)
 - [Versions this was written against](#versions-this-was-written-against)
@@ -79,7 +78,7 @@ If you find a bug or a doc that doesn't match what you observed, open an issue w
 | `cluster/gpu/` | GPU nodepool: `hostSelector` on `gpu-model`/`state`, Machine taint, the validation gate, GPU Operator values — server-dry-run clean against live v1beta2 CRDs |
 | `.github/workflows/validate.yaml` | CI: yamllint, shellcheck, kubeconform, template render, committed-credential scan |
 
-## Two paths through this lab
+## Three paths through this lab
 
 **Path A — emulated hardware (start here).** No BMC, no server. Run a management cluster on your laptop and register *VMs* as bare-metal hosts using `sushy-tools` as a Redfish endpoint. You get the full CAPI/Metal3 control flow — host inspection, provisioning, reboot, deprovision — without owning a Dell.
 
@@ -102,7 +101,7 @@ A lab guide that claims more than it delivered is worse than no guide, so this s
 - `cluster/fleet/example-cluster.yaml` → managed-topology `Cluster` validated with `kubectl apply --dry-run=server` against that ClusterClass
 - `clusterctl generate cluster` renders the Metal3 workload template at the pinned versions
 - **Path A (emulated hardware) runs the full lifecycle.** Three libvirt/QEMU UEFI VMs behind `sushy-tools` reach `available` with real IPA inventory (CPU, NIC MACs, virtio disk), then `provisioned` in ~50 s, and the deployed image **boots** — the serial console reaches a CirrOS login prompt with `EXT4-fs (vda1)` mounted (screenshot in `docs/10-emulated-lab.md`). `./scripts/15-emulated-hosts.sh cycle` then takes the same host `provisioned → deprovisioning → available → provisioned` with no manual reset; cleaning a deployed disk takes 3–6 minutes, which is the number that matters for a maintenance window.
-- **`scripts/05-resolve-versions.sh` resolved the live proven set**: CAPI `v1.14.5`, CAPM3 `v1.14.3`, BMO `v0.14.3`, IPAM `v1.14.3`, IrSO `v0.12.0`, cert-manager `v1.21.3`, with release-manifest sha256 values. CAPI `v1.15.0` was rejected and recorded in `held_back` because Metal3 1.15 is still a release candidate.
+- **`scripts/05-resolve-versions.sh` resolved the live proven set**: CAPI `v1.14.5`, CAPM3 `v1.14.3`, BMO `v0.14.3`, IPAM `v1.14.3`, IrSO `v0.12.1`, cert-manager `v1.21.3`, with release-manifest sha256 values. CAPI `v1.15.0` was rejected and recorded in `held_back` because Metal3 1.15 is still a release candidate.
 - **`cluster/gpu/` is server-dry-run clean** against live CAPI/CAPM3 v1beta2 CRDs. Four schema traps were found and fixed in the process — see `docs/11-gpu-datacenter-lifecycle.md`.
 - **`scripts/55-crd-contract.sh` passes end to end**: throwaway kind cluster, all five locked release manifests verified against their pinned sha256, providers installed in the documented order, and every manifest in `cluster/` accepted by the live API (`checked 5 manifests, failures: 0`). Getting it green exposed three more install traps — unresolved `${VAR:=default}` placeholders that crash the controller, `ClusterTopology`/`MachineTaintPropagation` feature gates that ship `false` in the raw manifests, and webhook Services with no endpoints while their CRDs are already `Established`. All three are now in `docs/03-metal3-install.md`, and CI runs the script.
 - All YAML passes `yamllint`; all scripts pass `shellcheck`; the `versions` CI gate is green against the committed lock.
@@ -135,7 +134,9 @@ Five things in this repo cost real time to discover, and none of them are obviou
 | Cluster API | v1.14.5 | Pinned to the CAPM3-paired line |
 | cluster-api-provider-metal3 (CAPM3) | v1.14.3 | Built against CAPI 1.14.4; 1.14.5 is in-window |
 | baremetal-operator (BMO) | v0.14.3 | Ships the `BareMetalHost` CRD |
-| Ironic Standalone Operator (IrSO) | v0.12.0 | Supported way to deploy Ironic |
+| IP Address Manager (IPAM) | v1.14.3 | Same minor as CAPM3 |
+| Ironic Standalone Operator (IrSO) | v0.12.1 | Supported way to deploy Ironic |
+| cert-manager | v1.21.3 | Installed before BMO |
 | Kubernetes (workload) | v1.34.x | CAPM3 1.14 tested through 1.37 |
 
 CAPI v1.15.0 exists but pairs with **CAPM3 v1.15.0-rc.0**, which is not GA. Running CAPI 1.15.0 alongside CAPM3 1.14.3 will reconcile — and is outside the supported matrix, with no documented upgrade path. Pin the pair.
@@ -171,7 +172,7 @@ Every target that mutates a system is separate from every target that renders ma
 - **Numbered scripts, verb-first names.** `20-install-providers.sh` installs; `40-generate-cluster.sh` renders and never applies. Nothing hides behind a wrapper you can't read.
 - **Rendered artefacts never live in git.** `rendered/` and `env/variables.env` are ignored because they contain credentials and kubeconfigs.
 - **BMC passwords are placeholders in every committed file.** The CI job fails the build if a real-looking credential appears.
-- **Versions are pinned in one place** (`env/variables.example.env`) and referenced by every script.
+- **Versions are resolved, not hand-pinned.** `env/versions.lock.json` is the committed source of truth; scripts read `rendered/versions.env` generated from it by `scripts/05-resolve-versions.sh`.
 - **Claims about Metal3 behaviour carry a version** — the project moves fast enough that an unqualified statement is wrong within a release.
 
 ## Contributing
