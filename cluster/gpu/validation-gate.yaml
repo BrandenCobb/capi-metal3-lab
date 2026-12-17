@@ -7,14 +7,21 @@
 #
 # What it checks and why each one earns its place:
 #   - nvidia-smi -L          : every expected GPU enumerated at all
-#   - nvidia-smi -q -d ECC   : ECC enabled; a card with ECC off is a silent data risk
+#   - ecc/retired pages      : ECC on, no retired pages, zero uncorrected volatile
+#                              errors; a card with ECC off is a silent data risk
 #   - dcgmi diag -r 2        : field-deployable diagnostics, catches most real faults
 #   - all_reduce_perf        : the collective every training job depends on
-#   - ib_write_bw            : a rail at half bandwidth passes everything above
+#   - 8 HCAs present         : a rail at half bandwidth passes everything above
 #
 # The scale test is deliberately small. This gate answers "is this node fit to
 # join the pool", not "what is peak throughput" — burn-in belongs in a separate,
 # longer job on new hardware.
+#
+# The container image must carry dcgm (nvidia-smi, dcgmi), nccl-tests
+# (all_reduce_perf), perftest/rdma-core (ibdev2netdev) and kubectl — the stock
+# dcgm image does not, so the preflight below fails loudly instead of pretending.
+# Build one purpose-made validation image rather than pulling tools at runtime:
+# a gate that depends on the network is not a gate.
 #
 # NOT EXECUTED IN THIS REPO. Requires a real GPU node; the manifests validate
 # against live CRDs, the checks do not run here. Flagged as unverified in docs/11.
@@ -84,23 +91,42 @@ spec:
             - |
               set -euo pipefail
               NODE="${NODE_NAME}"
+              EXPECTED="${EXPECTED_GPUS:-8}"
+
+              for bin in nvidia-smi dcgmi all_reduce_perf ibdev2netdev kubectl; do
+                command -v "${bin}" >/dev/null || {
+                  echo "validation image is missing ${bin}; build the purpose-made image (see header)"
+                  exit 1
+                }
+              done
 
               echo "== gpus =="
               nvidia-smi -L
               COUNT="$(nvidia-smi -L | grep -c '^GPU' || true)"
-              [ "${COUNT}" -eq 8 ] || { echo "expected 8 GPUs, found ${COUNT}"; exit 1; }
+              [ "${COUNT}" -eq "${EXPECTED}" ] || {
+                echo "expected ${EXPECTED} GPUs, found ${COUNT}"; exit 1
+              }
 
-              echo "== ecc =="
-              nvidia-smi -q -d ECC | grep -E 'Pending|Enabled|Enabled' | head -20
+              echo "== gpu health (ECC enabled, no retired pages, zero uncorrected volatile) =="
+              nvidia-smi --query-gpu=index,name,ecc.mode.current,retired_pages.pending,ecc.errors.uncorrected.volatile.total \
+                --format=csv,noheader
+              BAD="$(nvidia-smi --query-gpu=index,ecc.mode.current,retired_pages.pending,ecc.errors.uncorrected.volatile.total \
+                --format=csv,noheader | awk -F', ' '$2 != "Enabled" || $3 != "No" || $4 != "0"')"
+              [ -z "${BAD}" ] || {
+                echo "unhealthy GPU(s):"; echo "${BAD}"; exit 1
+              }
 
               echo "== diagnostics =="
               dcgmi diag -r 2
+
+              echo "== topology =="
+              nvidia-smi topo -m
 
               echo "== all-reduce =="
               all_reduce_perf -b 8 -e 2G -f 2 -g "${COUNT}"
 
               echo "== fabric self-check =="
-              for i in $(seq 0 7); do
+              for i in $(seq 0 $((EXPECTED - 1))); do
                 ibdev2netdev | grep -q "mlx5_${i}" || { echo "HCA mlx5_${i} missing"; exit 1; }
               done
 
@@ -114,6 +140,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+            - name: EXPECTED_GPUS
+              value: "8"
       volumes:
         - name: dev
           hostPath:

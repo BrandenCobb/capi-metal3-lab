@@ -118,7 +118,8 @@ The state machine, inspection, cleaning and deploy all behave the same. This is 
 
 | Practice | Why |
 |---|---|
-| Label hosts with `role`, `rack`, `cluster`, `hardware-type` | `hostSelector` is how CAPM3 picks hosts; labels are your only real scheduler |
+| Label hosts with `role`, `rack`, `cluster`, `state`, and `gpu-model`/`gpu-count` | `hostSelector` is how CAPM3 picks hosts; labels are your only real scheduler |
+| Keep `state` in `ready \| quarantined \| maintenance` | `hostSelector` requires `state: ready`, so parking a host is one label edit — and the script rejects typos rather than leaving a host silently unselectable |
 | Keep a `description` with hardware specs | Six months later you will not remember which box is which |
 | Never delete a BMH to "reset" a host | It orphans Ironic state and can leave a node running an OS no cluster owns. Use `online: false` or `clusterctl` + BMH deprovision. |
 | One namespace per cluster (or strict label discipline) | Metal3 defaults to `metal3`; multi-tenant hosts in one namespace without labels is how you provision the wrong cluster onto the wrong rack |

@@ -4,6 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly, so the version/age gate fires even when the repo has had no pushes:
+  # a lock older than MAX_AGE_DAYS fails the build instead of quietly rotting.
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
@@ -41,6 +53,16 @@ jobs:
           if grep -q '\${' /tmp/cc.yaml; then
             echo "unresolved variables in rendered ClusterClass"; exit 1
           fi
+
+      - name: Host inventory renders to labelled BareMetalHosts
+        run: |
+          cp cluster/hosts.env.example cluster/hosts.env
+          printf 'n\n' | ./scripts/30-register-hosts.sh
+          yamllint -c .yamllint.yml rendered/hosts.yaml
+          grep -q 'gpu-model: "h100-80gb"' rendered/hosts.yaml
+          grep -q 'gpu-count: "8"' rendered/hosts.yaml
+          grep -q 'state: "quarantined"' rendered/hosts.yaml
+          rm -f cluster/hosts.env rendered/hosts.yaml
 
   versions:
     runs-on: ubuntu-latest

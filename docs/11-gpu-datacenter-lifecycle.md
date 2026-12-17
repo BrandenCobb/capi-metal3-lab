@@ -42,8 +42,12 @@ Four of those failed strict decoding against the live CAPI v1beta2 CRDs before t
 3. **Node taints belong to the `Machine`, and need `propagation`.** `MachineDeployment.spec.template.spec.taints` with `propagation: OnInitialization`. `Always` makes CAPI re-add the taint that the validation gate removes, so the node never becomes schedulable and nothing logs an error.
 4. **`failureDomain` is on the Machine template**, not the `MachineDeployment` spec — so a per-pool rack pin is a per-Machine field.
 
+### Inventory schema (implemented)
+
+`cluster/hosts.env` carries `STATE|RACK|GPU_MODEL|GPU_COUNT` after `ROOT_WWN` (the 8-field legacy form still works and defaults to `state: ready`). `scripts/30-register-hosts.sh` validates `state` (`ready|quarantined|maintenance`), MAC format, and GPU count, then emits them as `BareMetalHost` labels — `state`, `rack`, `gpu-model`, `gpu-count` — which are exactly what `cluster/gpu/gpu-machinedeployment.yaml`'s `hostSelector` matches. Quarantining a host is a label change, so no `Machine` can claim it while it is under repair.
+
 ## Do this in the lab, in this order
-1. **Inventory schema** — add `rack` and `state` to the host inventory, and make a `hostSelector` unable to claim `state: quarantined`. Cheap, needs no hardware, and it is the bug that eats spare machines.
+1. **Inventory schema** — done: `scripts/30-register-hosts.sh` + `cluster/hosts.env.example` carry `rack` and `state`, and `hostSelector` cannot claim `state: quarantined`.
 2. **Validation gate** — taint → validate → label. On emulated hosts the job is a no-op; the state machine is the point.
 3. **Deprovision order** — run the sequence, then deliberately delete a BMH first and watch the MAC conflict.
 4. **Time-to-ready metric** — `available → Ready` as a percentile, so the metric exists before real hardware does.

@@ -1,6 +1,7 @@
 # capi-metal3-lab
 
 [![validate](https://github.com/BrandenCobb/capi-metal3-lab/actions/workflows/validate.yaml/badge.svg)](https://github.com/BrandenCobb/capi-metal3-lab/actions/workflows/validate.yaml)
+[![release](https://img.shields.io/github/v/release/BrandenCobb/capi-metal3-lab)](https://github.com/BrandenCobb/capi-metal3-lab/releases)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Kubernetes](https://img.shields.io/badge/kubernetes-v1.34-326CE5?logo=kubernetes&logoColor=white)](#versions-this-was-written-against)
 [![Cluster API](https://img.shields.io/badge/cluster--api-v1.14-326CE5)](https://cluster-api.sigs.k8s.io)
@@ -25,6 +26,29 @@ If a command here does not do what the table says, that is a bug worth an issue.
 
 ---
 
+## Built for GPU fleets
+
+Metal3 gets a node from a BMC to `provisioned`. It has no opinion about whether the GPUs on that node work, whether the InfiniBand rail is at full bandwidth, or whether a card is quietly retiring pages. On a GPU fleet those are the failures that cost money, so this repo ships the pieces Metal3 deliberately leaves to you:
+
+```mermaid
+flowchart LR
+    H["BMH available<br/>labels: gpu-model, gpu-count, state=ready"] -->|hostSelector| M["Metal3Machine<br/>provision"]
+    M --> N["Node joins<br/>taint: gpu.example.com/uncertified:NoSchedule"]
+    N --> G["Validation gate Job<br/>GPU count · ECC/retired pages · DCGM diag r2<br/>NCCL all-reduce · 8 HCAs · topology"]
+    G -->|pass| S["label validated=true<br/>remove taint → schedulable"]
+    G -->|fail| Q["state=quarantined<br/>online=false → RMA, hostSelector cannot claim it"]
+```
+
+- **`cluster/gpu/gpu-machinedeployment.yaml`** — `Metal3MachineTemplate` whose `hostSelector` requires `gpu-model`, `gpu-count`, `state: ready` and a `rack` label; `MachineDeployment` that taints nodes on join (`propagation: OnInitialization`, the only value that lets the gate remove the taint permanently).
+- **`cluster/gpu/validation-gate.yaml`** — the gate: fails on wrong GPU count, ECC disabled, pending retired pages, or uncorrected volatile errors; runs DCGM diagnostics and an NCCL all-reduce; labels and untaints the node only if every check passes.
+- **`cluster/gpu/gpu-operator-values.yaml`** — GPU Operator values for a driver-in-image fleet (driver disabled in-cluster; device plugin, DCGM exporter with ServiceMonitor, NFD, MIG manager, fabric manager).
+- **`scripts/30-register-hosts.sh` + `cluster/hosts.env.example`** — the inventory schema that makes the `hostSelector` resolvable: `state` (`ready|quarantined|maintenance`, validated), `rack`, `gpu-model`, `gpu-count` become `BareMetalHost` labels, so a quarantined host cannot be claimed by the next Machine.
+- **`docs/11-gpu-datacenter-lifecycle.md`** — what Metal3 owns vs. what you own across intake → provision → validate → schedule → monitor → patch → repair → deprovision, and the five rules that cost real money when broken.
+
+All of it passes `kubectl apply --dry-run=server` against the locked CAPI/CAPM3 v1beta2 CRDs in CI (`make contract`). The gate's checks need a real GPU node and are flagged unverified in `docs/11` — the objects are proven, the hardware assertions are not.
+
+---
+
 ## Project status
 
 This is an **active lab**, not a product and not a reference architecture.
@@ -45,6 +69,7 @@ If you find a bug or a doc that doesn't match what you observed, open an issue w
 ## Contents
 
 - [Check the claims yourself](#check-the-claims-yourself)
+- [Built for GPU fleets](#built-for-gpu-fleets)
 - [Project status](#project-status)
 - [What's in here](#whats-in-here)
 - [Three paths through this lab](#three-paths-through-this-lab)
@@ -75,7 +100,7 @@ If you find a bug or a doc that doesn't match what you observed, open an issue w
 | `docs/12-version-policy.md` | Latest proven, never stale: GA + paired + digest-pinned, resolved at install, gated in CI |
 | `scripts/` | Numbered shell scripts; each one is short enough to read before running |
 | `cluster/` | Manifests: sample hosts, ClusterClass, example managed-topology Cluster |
-| `cluster/gpu/` | GPU nodepool: `hostSelector` on `gpu-model`/`state`, Machine taint, the validation gate, GPU Operator values — server-dry-run clean against live v1beta2 CRDs |
+| `cluster/gpu/` | GPU nodepool: `hostSelector` on `gpu-model`/`gpu-count`/`state`, Machine taint, hardened validation gate (ECC, retired pages, DCGM diag, NCCL, HCAs), GPU Operator values — server-dry-run clean against live v1beta2 CRDs |
 | `.github/workflows/validate.yaml` | CI: yamllint, shellcheck, kubeconform, template render, committed-credential scan |
 
 ## Three paths through this lab

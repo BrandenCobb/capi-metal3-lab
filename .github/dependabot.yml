@@ -1,0 +1,16 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels:
+      - ci
+    commit-message:
+      prefix: "ci"
+
+# Pinned provider versions (env/versions.lock.json) are resolved by
+# scripts/05-resolve-versions.sh and gated by CI's `versions` job. Do not
+# let a bot bump CAPI/CAPM3/BMO independently: the pairing rule is the
+# whole point of docs/12-version-policy.md.
