@@ -40,7 +40,7 @@ Upstream reference: <https://book.metal3.io/ironic/introduction.html> and the ir
 **The supported in-cluster path is the Ironic Standalone Operator (IrSO), not hand-rolled manifests.** IrSO takes an `Ironic` custom resource and renders the Deployment, Service, image cache, and — optionally — dnsmasq/keepalived and MariaDB wiring:
 
 ```bash
-export IRS_VERSION="v0.12.1"
+export IRS_VERSION="v0.13.0"
 kubectl apply -f "https://github.com/metal3-io/ironic-standalone-operator/releases/download/${IRS_VERSION}/install.yaml"
 
 cat <<'EOF' | kubectl apply -f -

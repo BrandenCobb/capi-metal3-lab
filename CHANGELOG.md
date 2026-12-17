@@ -12,6 +12,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **CI keeps itself active** — `validate.yaml` runs weekly (`schedule`) and on `workflow_dispatch`, with read-only token permissions and concurrency cancellation; `.github/dependabot.yml` keeps GitHub Actions current while explicitly leaving provider pins to `scripts/05-resolve-versions.sh`
 - **README: "Built for GPU fleets"** — the GPU node lifecycle (hostSelector → taint → validation gate → schedulable / quarantine) as a diagram with links to the manifests and docs
 
+### Changed
+- **IrSO `v0.12.1` → `v0.13.0`** in `env/versions.lock.json` — caught by the `versions` CI gate the day upstream published it, resolved by `scripts/05-resolve-versions.sh --update`; no other component moved
+
 ### Planned
 - Ironic via Ironic Standalone Operator, walked through end to end (docs only today)
 - Real-BMC provisioning report with hardware/firmware notes
