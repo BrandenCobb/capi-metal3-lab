@@ -9,7 +9,7 @@ source "${REPO_ROOT}/env/variables.env"
 source "${REPO_ROOT}/scripts/lib/versions.sh"
 load_versions "${REPO_ROOT}"
 
-CAPM3_VERSION="${CAPM3_VERSION:-v1.14.3}"
+CAPM3_VERSION="${CAPM3_VERSION:-v1.14.4}"
 OUT="${REPO_ROOT}/rendered/${CLUSTER_NAME}.yaml"
 
 # Fail fast with a useful message instead of letting clusterctl complain.

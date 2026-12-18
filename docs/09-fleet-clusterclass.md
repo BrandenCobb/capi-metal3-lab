@@ -29,7 +29,7 @@ That's the difference between "a fleet upgrade is a week of evenings" and "a fle
 
 ## The skeleton
 
-`cluster/fleet/clusterclass.yaml` in this repo is a minimal but real ClusterClass for Metal3, validated by server-side dry run against CAPM3 v1.14.3 + CAPI v1.14.5.
+`cluster/fleet/clusterclass.yaml` in this repo is a minimal but real ClusterClass for Metal3, validated by server-side dry run against CAPM3 v1.14.4 + CAPI v1.14.5.
 
 ### API shape gotchas (v1beta2, all verified by dry run)
 

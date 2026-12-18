@@ -28,7 +28,7 @@ export CTLPLANE_KUBEADM_EXTRA_CONFIG="..."
 export WORKERS_KUBEADM_EXTRA_CONFIG="..."
 
 clusterctl generate cluster ${CLUSTER_NAME} \
-  --infrastructure metal3:v1.14.3 \
+  --infrastructure metal3:v1.14.4 \
   --kubernetes-version ${KUBERNETES_VERSION} \
   --control-plane-machine-count ${CONTROL_PLANE_MACHINE_COUNT} \
   --worker-machine-count ${WORKER_MACHINE_COUNT} \

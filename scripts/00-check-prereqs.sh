@@ -10,7 +10,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${REPO_ROOT}/scripts/lib/versions.sh"
 load_versions "${REPO_ROOT}"
 
-CAPM3_VERSION="${CAPM3_VERSION:-v1.14.3}"
+CAPM3_VERSION="${CAPM3_VERSION:-v1.14.4}"
 CAPI_VERSION="${CAPI_VERSION:-v1.14.5}"
 
 fail=0

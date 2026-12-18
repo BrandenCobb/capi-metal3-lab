@@ -5,7 +5,7 @@ Hand-pinned versions go stale. Floating tags break the provider pairing without 
 ## What "proven" means
 
 1. **GA only** — no `-rc`, `-beta`, `-alpha`, no drafts.
-2. **Paired** — CAPM3 minor == CAPI minor; BMO and IPAM minor == CAPM3 minor. Today that means CAPI `v1.14.5` with CAPM3 `v1.14.3`, even though CAPI `v1.15.0` is GA: Metal3 `v1.15.0` is still a release candidate.
+2. **Paired** — CAPM3 minor == CAPI minor; BMO and IPAM minor == CAPM3 minor. Today that means CAPI `v1.14.5` with CAPM3 `v1.14.4`, even though CAPI `v1.15.1` is GA: Metal3 `v1.15.0` is still a release candidate.
 3. **Digest-pinned** — the release manifest that gets applied is hashed, so "same version" means the same bytes, not the same tag.
 
 ## Three commands

@@ -226,7 +226,22 @@ while IFS= read -r f; do
     awk 'BEGIN{RS="---"} /kind: Namespace/ {print $0 "\n---"}' "${f}" | kubectl apply -f - >/dev/null
   fi
   CHECKED=$((CHECKED + 1))
-  if envsubst < "${f}" | kubectl apply --dry-run=server -f - >/dev/null 2>"${WORK}/err.txt"; then
+  # Admission webhooks can still be mid-rollout (endpoints exist, pod restarting
+  # after a feature-gate patch). "failed to call webhook" is transient infra
+  # noise, not a schema verdict — retry briefly before failing the manifest.
+  ok=0
+  for _ in $(seq 1 10); do
+    if envsubst < "${f}" | kubectl apply --dry-run=server -f - >/dev/null 2>"${WORK}/err.txt"; then
+      ok=1
+      break
+    fi
+    if grep -qE 'failed to call webhook|connection refused|dial tcp' "${WORK}/err.txt"; then
+      sleep 3
+      continue
+    fi
+    break
+  done
+  if [ "${ok}" -eq 1 ]; then
     printf '  ok    %s\n' "${f#"${REPO_ROOT}"/}"
   else
     printf '  FAIL  %s\n' "${f#"${REPO_ROOT}"/}"

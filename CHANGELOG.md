@@ -13,7 +13,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **README: "Built for GPU fleets"** — the GPU node lifecycle (hostSelector → taint → validation gate → schedulable / quarantine) as a diagram with links to the manifests and docs
 
 ### Changed
-- **IrSO `v0.12.1` → `v0.13.0`** in `env/versions.lock.json` — caught by the `versions` CI gate the day upstream published it, resolved by `scripts/05-resolve-versions.sh --update`; no other component moved
+- **Provider set bumped** — CAPM3 `v1.14.3` → `v1.14.4`, BMO `v0.14.3` → `v0.14.4`, IPAM `v1.14.3` → `v1.14.4`, IrSO `v0.12.1` → `v0.13.0`, cert-manager `v1.21.3` → `v1.22.0` (CAPI stays `v1.14.5`; `v1.15.1` held back for lack of a GA Metal3 1.15). Caught by the `versions` CI gate, resolved with `scripts/05-resolve-versions.sh --update`, docs/defaults synced, contract re-verified
+- **Contract gate retry** — `scripts/55-crd-contract.sh` now retries a manifest briefly when admission returns `failed to call webhook` / `connection refused` mid-rollout, instead of failing intermittently right after provider install
 
 ### Planned
 - Ironic via Ironic Standalone Operator, walked through end to end (docs only today)

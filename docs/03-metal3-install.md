@@ -81,7 +81,7 @@ For a lab, the fastest path to a fully working stack is `metal3-io/metal3-dev-en
 applies the BMO release manifest before CAPM3:
 
 ```bash
-kubectl apply -f https://github.com/metal3-io/baremetal-operator/releases/download/v0.14.3/baremetal-operator.yaml
+kubectl apply -f https://github.com/metal3-io/baremetal-operator/releases/download/v0.14.4/baremetal-operator.yaml
 ```
 
 That single file contains the `BareMetalHost` and related CRDs (13 CRDs including `baremetalhosts`, `dataimages`, `hostfirmwarecomponents`, `preprovisioningimages`), the operator Deployment, RBAC, a webhook, and a cert-manager `Certificate` + `Issuer` — so cert-manager must exist first.
@@ -112,7 +112,7 @@ clusterctl init --core cluster-api --bootstrap kubeadm --control-plane kubeadm
 ## Step 4 — CAPM3
 
 ```bash
-clusterctl init --infrastructure metal3:v1.14.3 --ipam ipam:v1.14.3
+clusterctl init --infrastructure metal3:v1.14.4 --ipam ipam:v1.14.4
 ```
 
 Once BMO and its CRDs exist, CAPM3's `baremetalhost` informer starts cleanly:
